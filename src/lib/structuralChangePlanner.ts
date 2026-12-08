@@ -335,6 +335,7 @@ function remapTheme(project: Project, impact: StructuralImpactReport, candidate:
   if (!project.theme) return undefined
   const impacts = new Map([...impact.preserved, ...impact.remapped].filter((item) => item.kind === 'token').map((item) => [item.id, item]))
   return {
+    ...project.theme,
     groups: project.theme.groups.map((group) => ({ ...group, tokens: group.tokens.map((token) => ({
       ...token,
       ...Object.fromEntries(MODES.map((mode) => {

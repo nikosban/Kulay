@@ -5,6 +5,7 @@ import { LibraryScreen } from './components/library/LibraryScreen'
 import { ThemeProvider } from './contexts/ThemeContext'
 import { useAutoSave } from './hooks/useAutoSave'
 import { generatePalette } from './lib/generatePalette'
+import { sortPalettes } from './lib/paletteSort'
 import { planProjectStepCount } from './lib/structuralChangePlanner'
 import { useProjectStore } from './store/useProjectStore'
 
@@ -23,7 +24,7 @@ beforeEach(() => {
   localStorage.clear()
   vi.useFakeTimers()
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
-  useProjectStore.setState({ libraryProjects: [], pendingDeletion: null, saveBlocked: false, isDirty: false })
+  useProjectStore.setState({ libraryProjects: [], pendingDeletion: null, isDirty: false })
   store().createNewProject([
     generatePalette('#2563eb', 10, backgrounds, []),
     generatePalette('#dc2626', 10, backgrounds, []),
@@ -83,7 +84,6 @@ describe('undo history', () => {
     store().undoCurveEdit()
     store().undoDeletePalette()
     expect(project().palettes).toHaveLength(2)
-    expect(store().saveBlocked).toBe(false)
   })
 })
 
@@ -118,6 +118,69 @@ describe('autosave', () => {
     expect(write).toHaveBeenCalledTimes(2)
     expect(store().isDirty).toBe(false)
     expect(localStorage.getItem(`kulay_project_${project().id}`)).toContain('Saved later')
+  })
+})
+
+describe('palette deletion', () => {
+  it('counts as unsaved and is saved without waiting for the undo window', () => {
+    renderHook(() => useAutoSave())
+    const { id } = project()
+    act(() => store().deletePalette(project().palettes[0]!.id))
+    expect(store().isDirty).toBe(true)
+    act(() => { vi.advanceTimersByTime(1500) })
+    act(() => { store().closeProject(); store().openProject(id) })
+    expect(project().palettes).toHaveLength(1)
+  })
+
+  it('restores and saves the palette in its original position after an autosave', () => {
+    renderHook(() => useAutoSave())
+    const { id } = project()
+    const order = project().palettes.map((palette) => palette.id)
+    act(() => store().deletePalette(order[0]!))
+    act(() => { vi.advanceTimersByTime(1500) })
+    act(() => store().undoDeletePalette())
+    act(() => { vi.advanceTimersByTime(1500) })
+    act(() => { store().closeProject(); store().openProject(id) })
+    expect(project().palettes.map((palette) => palette.id)).toEqual(order)
+  })
+})
+
+describe('step-count plans', () => {
+  it('survive an autosave but not an edit', () => {
+    const plan = planProjectStepCount(project(), 11)
+    if ('code' in plan) throw new Error(plan.message)
+    vi.advanceTimersByTime(1500)
+    store().saveNow()
+    store().markSaved(Date.now())
+    expect(store().applyStructuralPlan(plan)).toBe(true)
+
+    const stale = planProjectStepCount(project(), 12)
+    if ('code' in stale) throw new Error(stale.message)
+    vi.advanceTimersByTime(10)
+    store().renamePalette(project().palettes[0]!.id, 'Edited')
+    expect(store().applyStructuralPlan(stale)).toBe(false)
+  })
+
+  it('keep manual role assignments', () => {
+    store().suggestTokenTheme()
+    const paletteId = project().palettes[0]!.id
+    store().assignRolePalette('success', paletteId)
+    applyStepCount(11)
+    expect(project().theme?.roleOverrides?.success).toBe(paletteId)
+  })
+})
+
+describe('palette order', () => {
+  it('keeps a manual order but still sorts an untouched one', () => {
+    const sorted = sortPalettes(project().palettes).map((palette) => palette.id)
+    const green = generatePalette('#16a34a', 10, backgrounds, [])
+    store().reorderPalettes([...sorted].reverse())
+    store().addPalette(green)
+    expect(project().palettes.map((palette) => palette.id)).toEqual([...sorted].reverse().concat(green.id))
+
+    store().reorderPalettes(sortPalettes(project().palettes).map((palette) => palette.id))
+    store().addPalette(generatePalette('#f59e0b', 10, backgrounds, []))
+    expect(project().palettes).toEqual(sortPalettes(project().palettes))
   })
 })
 

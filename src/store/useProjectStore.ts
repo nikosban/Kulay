@@ -6,7 +6,7 @@ import { buildRoleOverrides, preserveManualTokenOverrides, suggestTheme, type Pa
 import { DEFAULT_LABEL_SCALE, PALETTE_PRESETS, getActiveSteps, isValidCustomLabelScale } from '../types/project'
 import { createProject } from '../lib/projectFactory'
 import { saveProject, loadProject, deleteProject, listProjectIds } from '../lib/storage'
-import { sortPalettes } from '../lib/paletteSort'
+import { addToPaletteOrder } from '../lib/paletteSort'
 import { recalcContrast, regeneratePalette, autoUpdatePalette, generateDarkMode, generateModeSteps, normalizeTailwindLabels, relabelPalette, relabelProject, paletteGenOpts, validateBasePosition } from '../lib/generatePalette'
 import { adjustStepForWcagTarget } from '../lib/wcagTarget'
 import { hexToOklch } from '../lib/color'
@@ -61,7 +61,6 @@ interface ProjectStore {
   lastSavedAt: number | null
   corruptedCount: number
   pendingDeletion: PendingDeletion | null
-  saveBlocked: boolean
   curveHistoryPast: CurveEditHistoryEntry[]
   curveHistoryFuture: CurveEditHistoryEntry[]
   curvePreview: SavedCurve | null
@@ -438,7 +437,7 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
 
   function cancelPendingDeletion() {
     if (deletionTimer) { clearTimeout(deletionTimer); deletionTimer = null }
-    return { pendingDeletion: null, saveBlocked: false }
+    return { pendingDeletion: null }
   }
 
   return {
@@ -448,7 +447,6 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
   lastSavedAt: null,
   corruptedCount: 0,
   pendingDeletion: null,
-  saveBlocked: false,
   curveHistoryPast: [],
   curveHistoryFuture: [],
   curvePreview: null,
@@ -481,7 +479,7 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
 
   closeProject: () => {
     if (deletionTimer) { clearTimeout(deletionTimer); deletionTimer = null }
-    set({ activeProject: null, isDirty: false, lastSavedAt: null, pendingDeletion: null, saveBlocked: false, curveHistoryPast: [], curveHistoryFuture: [], curvePreview: null, curvePreviewKind: null })
+    set({ activeProject: null, isDirty: false, lastSavedAt: null, pendingDeletion: null, curveHistoryPast: [], curveHistoryFuture: [], curvePreview: null, curvePreviewKind: null })
   },
 
   createNewProject: (initialPalettes?: Palette[]) => {
@@ -540,7 +538,7 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
       modeReady = generateDarkMode(palette, activeProject.backgrounds, lRange, opts)
     }
     const labeled = applyProjectLabels({ ...modeReady, activeMode: activeProject.previewMode }, activeProject)
-    const palettes = sortPalettes([...activeProject.palettes, labeled])
+    const palettes = addToPaletteOrder(activeProject.palettes, labeled)
     const updated = { ...activeProject, palettes, updatedAt: Date.now() }
     set((s) => ({ activeProject: updated, isDirty: true, lastDomainError: null, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
   },
@@ -584,7 +582,7 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
     set((s) => ({
       activeProject: updated,
       pendingDeletion: { palette, index },
-      saveBlocked: true,
+      isDirty: true,
       libraryProjects: patchLibrary(s.libraryProjects, updated),
     }))
     deletionTimer = setTimeout(() => { get().commitDeletion() }, 10_000)
@@ -594,19 +592,20 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
     const { activeProject, pendingDeletion } = get()
     if (!activeProject || !pendingDeletion) return
     if (deletionTimer) { clearTimeout(deletionTimer); deletionTimer = null }
-    const palettes = sortPalettes([...activeProject.palettes, pendingDeletion.palette])
+    const palettes = [...activeProject.palettes]
+    palettes.splice(pendingDeletion.index, 0, pendingDeletion.palette)
     const updated = { ...activeProject, palettes, updatedAt: Date.now() }
     set((s) => ({
       activeProject: updated,
       pendingDeletion: null,
-      saveBlocked: false,
+      isDirty: true,
       libraryProjects: patchLibrary(s.libraryProjects, updated),
     }))
   },
 
   commitDeletion: () => {
     deletionTimer = null
-    set({ pendingDeletion: null, saveBlocked: false, isDirty: true })
+    set({ pendingDeletion: null })
   },
 
   updateProjectStepCount: (count: number) => {
@@ -1442,7 +1441,7 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
 
     try {
       const palette = { ...proposal.palette, name: proposal.roleLabel, activeMode: activeProject.previewMode }
-      const palettes = sortPalettes([...activeProject.palettes, palette])
+      const palettes = addToPaletteOrder(activeProject.palettes, palette)
       const overrides = { ...buildRoleOverrides(activeProject.theme, palettes), [proposal.role]: palette.id }
       const { theme: suggested } = suggestTheme(palettes, overrides)
       const theme = preserveManualTokenOverrides(suggested, activeProject.theme)
@@ -1612,27 +1611,18 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
   markSaved: (timestamp: number) => {
     const { activeProject } = get()
     if (!activeProject) return
-    const updated = { ...activeProject, updatedAt: timestamp }
     set((s) => ({
-      activeProject: updated,
       isDirty: false,
       lastSavedAt: timestamp,
-      libraryProjects: patchLibrary(s.libraryProjects, updated),
+      libraryProjects: patchLibrary(s.libraryProjects, activeProject),
     }))
   },
 
   saveNow: () => {
     const { activeProject } = get()
     if (!activeProject) return
-    const timestamp = Date.now()
-    const updated = { ...activeProject, updatedAt: timestamp }
-    saveProject(updated)
-    set((s) => ({
-      activeProject: updated,
-      isDirty: false,
-      lastSavedAt: timestamp,
-      libraryProjects: patchLibrary(s.libraryProjects, updated),
-    }))
+    saveProject(activeProject)
+    get().markSaved(Date.now())
   },
   }
 })

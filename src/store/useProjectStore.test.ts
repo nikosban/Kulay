@@ -66,7 +66,6 @@ describe('palette mutation sequences', () => {
       libraryProjects: [project],
       isDirty: false,
       pendingDeletion: null,
-      saveBlocked: false,
       curveHistoryPast: [],
       curveHistoryFuture: [],
       curvePreview: null,

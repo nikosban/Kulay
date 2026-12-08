@@ -10,21 +10,20 @@ const ERROR_TOAST_ID = 'auto-save-failed'
 export function useAutoSave() {
   const activeProject = useProjectStore((s) => s.activeProject)
   const isDirty = useProjectStore((s) => s.isDirty)
-  const saveBlocked = useProjectStore((s) => s.saveBlocked)
   const markSaved = useProjectStore((s) => s.markSaved)
   const projectRef = useRef(activeProject)
   projectRef.current = activeProject
   const [failures, setFailures] = useState(0)
 
   useEffect(() => {
-    if (!isDirty || saveBlocked || !activeProject) return
+    if (!isDirty || !activeProject) return
 
     const id = setTimeout(() => {
       const project = projectRef.current
       if (!project) return
       const timestamp = Date.now()
       try {
-        saveProject({ ...project, updatedAt: timestamp })
+        saveProject(project)
         markSaved(timestamp)
         setFailures(0)
         toast.dismiss(ERROR_TOAST_ID)
@@ -35,5 +34,5 @@ export function useAutoSave() {
     }, failures > 0 ? RETRY_MS : DEBOUNCE_MS)
 
     return () => clearTimeout(id)
-  }, [isDirty, saveBlocked, activeProject?.id, markSaved, failures])
+  }, [isDirty, activeProject?.id, markSaved, failures])
 }
