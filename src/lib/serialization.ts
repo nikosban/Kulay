@@ -207,11 +207,20 @@ function migrateProject(project: Project): Project {
   const legacyProject = project as Project & { curvePresets?: unknown }
   const { curvePresets: legacyCurvePresets, ...currentProject } = legacyProject
   const legacyHueEncoding = project.curveDataVersion !== 2
+  const previewMode = project.previewMode === 'dark'
+    ? 'dark'
+    : project.previewMode === 'light'
+      ? 'light'
+      : project.palettes[0]?.activeMode === 'dark' ? 'dark' : 'light'
   return {
     ...currentProject,
     curveDataVersion: 2,
+    previewMode,
     lightnessRange: project.lightnessRange ?? DEFAULT_LIGHTNESS_RANGE,
-    palettes: (project.palettes as unknown[]).map((palette) => migratePalette(palette, legacyHueEncoding)),
+    palettes: (project.palettes as unknown[]).map((palette) => ({
+      ...migratePalette(palette, legacyHueEncoding),
+      activeMode: previewMode,
+    })),
     savedCurves: migrateSavedCurves(project.savedCurves, legacyHueEncoding),
     curveSets: migrateCurveSets(project.curveSets ?? legacyCurvePresets),
   }

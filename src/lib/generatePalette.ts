@@ -53,7 +53,7 @@ export function computeStepLabels(n: number): number[] {
 export type GenerateError = 'too-light' | 'too-dark'
 
 function stepColorCount(stepCount: number): number {
-  return stepCount + 1
+  return Math.max(2, Math.round(stepCount))
 }
 
 export function findBaseIndex(
@@ -196,7 +196,7 @@ export function generateDarkMode(
   lRange: LightnessRange = DEFAULT_LIGHTNESS_RANGE,
   opts: GenOpts = {},
 ): Palette {
-  const stepCount = palette.modes.light.length - 1
+  const stepCount = palette.modes.light.length
   const darkSteps = generateModeSteps(palette.baseHex, stepCount, backgrounds, 'dark', lRange, opts)
   return { ...palette, modes: { ...palette.modes, dark: darkSteps } }
 }
@@ -400,7 +400,7 @@ export function autoUpdatePalette(
   lRange: LightnessRange = DEFAULT_LIGHTNESS_RANGE,
   opts: GenOpts = {},
 ): Palette {
-  const stepCount = palette.modes.light.length - 1
+  const stepCount = palette.modes.light.length
   return regeneratePalette(palette, stepCount, backgrounds, lRange, opts)
 }
 

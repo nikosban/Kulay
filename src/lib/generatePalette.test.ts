@@ -370,6 +370,7 @@ describe('palette persistence', () => {
     const project: Project = {
       id: 'project',
       name: 'Project',
+      previewMode: 'light',
       stepCount: 10,
       backgrounds,
       lightnessRange: { lightest: 0.97, darkest: 0.12 },

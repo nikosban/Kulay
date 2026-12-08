@@ -15,12 +15,15 @@ import { ProjectSidebar } from "./ProjectSidebar";
 import { CurveEditor } from "./CurveEditor";
 import { IsolatedCurveEditor } from "./IsolatedCurveEditor";
 import { CurveDetailPanel } from "./CurveDetailPanel";
+import { StructuralChangePreviewModal } from "./StructuralChangePreviewModal";
 import { TokenComponentsInspector, TokensView } from "../tokens/TokensView";
 import type { ComponentType } from "../tokens/ComponentDetail";
 import { relativeLuminance } from "../../lib/wcag";
 import { sanitizeHex } from "../../lib/hexInput";
-import { realizeCurvePreview } from "../../lib/savedCurves";
+import { applySavedCurve as applyCurvePreview, realizeCurvePreview } from "../../lib/savedCurves";
+import { curveOverrideCount, linkedPalettesForCurve } from "../../lib/projectSelectors";
 import { toast } from "sonner";
+import { planProjectStepCount, type RemappingStrategy, type StructuralProjectPlan } from "../../lib/structuralChangePlanner";
 
 const MIN_STEPS = 2;
 const MAX_STEPS = 20;
@@ -82,12 +85,13 @@ function CompactBgInput({ value, label, onCommit }: {
 
 // ── Color table (expanded + collapsed) ───────────────────────────────────────
 
-function ColorTable({ palettes, collapsed, onSelectPalette, onSelectAndOpenStep, paletteRefs }: {
+function ColorTable({ palettes, collapsed, onSelectPalette, onSelectAndOpenStep, paletteRefs, highlightedPaletteIds }: {
   palettes: Palette[]
   collapsed: boolean
   onSelectPalette: (id: string) => void
   onSelectAndOpenStep: (paletteId: string, stepLabel: number) => void
   paletteRefs: React.MutableRefObject<Map<string, HTMLDivElement>>
+  highlightedPaletteIds?: Set<string>
 }) {
   const columnLabels = palettes[0] ? getActiveSteps(palettes[0]).map((s) => s.label) : [];
 
@@ -106,8 +110,9 @@ function ColorTable({ palettes, collapsed, onSelectPalette, onSelectAndOpenStep,
             <div
               key={palette.id}
               ref={(el) => attachRef(el, palette.id)}
-              className="flex"
+              className={`flex ${highlightedPaletteIds?.has(palette.id) ? 'ring-2 ring-inset ring-white/80' : ''}`}
               title={palette.name}
+              aria-label={highlightedPaletteIds?.has(palette.id) ? `${palette.name}, affected by shared curve edit` : palette.name}
             >
               {steps.map((step) => (
                 <div
@@ -147,7 +152,8 @@ function ColorTable({ palettes, collapsed, onSelectPalette, onSelectAndOpenStep,
           <div
             key={palette.id}
             ref={(el) => attachRef(el, palette.id)}
-            className="flex items-stretch border-b border-bd-base dark:border-bd-base-dark group"
+            className={`flex items-stretch border-b border-bd-base dark:border-bd-base-dark group ${highlightedPaletteIds?.has(palette.id) ? 'ring-2 ring-inset ring-fg-base/30 dark:ring-fg-base-dark/40' : ''}`}
+            aria-label={highlightedPaletteIds?.has(palette.id) ? `${palette.name}, affected by shared curve edit` : palette.name}
           >
             {/* Name cell */}
             <div
@@ -189,6 +195,7 @@ function ColorTable({ palettes, collapsed, onSelectPalette, onSelectAndOpenStep,
 // ── Main screen ───────────────────────────────────────────────────────────────
 
 export function ProjectScreen() {
+  const activeProject = useProjectStore((s) => s.activeProject);
   const isDirty = useProjectStore((s) => s.isDirty);
   const closeProject = useProjectStore((s) => s.closeProject);
   const saveNow = useProjectStore((s) => s.saveNow);
@@ -196,14 +203,17 @@ export function ProjectScreen() {
   const savedCurves = useProjectStore((s) => s.activeProject?.savedCurves ?? []);
   const stepCount = useProjectStore((s) => s.activeProject?.stepCount ?? 10);
   const backgrounds = useProjectStore((s) => s.activeProject?.backgrounds);
+  const previewMode = useProjectStore((s) => s.activeProject?.previewMode ?? 'light');
   const updateBackgrounds = useProjectStore((s) => s.updateBackgrounds);
-  const updateProjectStepCount = useProjectStore((s) => s.updateProjectStepCount);
+  const applyStructuralPlan = useProjectStore((s) => s.applyStructuralPlan);
   const switchProjectPaletteMode = useProjectStore((s) => s.switchProjectPaletteMode);
   const labelScale = useProjectStore((s) => s.activeProject?.labelScale ?? DEFAULT_LABEL_SCALE);
   const setLabelScale = useProjectStore((s) => s.setLabelScale);
   const insertStep = useProjectStore((s) => s.insertStep);
   const updateCurveStep = useProjectStore((s) => s.updateCurveStep);
   const updateCurveStrategy = useProjectStore((s) => s.updateCurveStrategy);
+  const clearCurveOverrides = useProjectStore((s) => s.clearCurveOverrides);
+  const clearAllCurveOverrides = useProjectStore((s) => s.clearAllCurveOverrides);
   const updateSavedCurvePoint = useProjectStore((s) => s.updateSavedCurvePoint);
   const updateSavedCurveStrategy = useProjectStore((s) => s.updateSavedCurveStrategy);
   const previewSavedCurvePoint = useProjectStore((s) => s.previewSavedCurvePoint);
@@ -220,6 +230,7 @@ export function ProjectScreen() {
 
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [showExport, setShowExport] = useState(false);
+  const [structuralPlan, setStructuralPlan] = useState<StructuralProjectPlan | null>(null);
   const [activeTab, setActiveTab] = useState<'colors' | 'tokens'>('colors');
   const [tableCollapsed, setTableCollapsed] = useState(false);
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
@@ -264,10 +275,10 @@ export function ProjectScreen() {
     el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
-  function handleInsertStep(paletteId: string, leftLabel: number | null, rightLabel: number | null) {
+  function handleInsertStep(paletteId: string, leftStepId: string | null, rightStepId: string | null) {
     if (!selectedPalette) return
     const oldStepIds = new Set(getActiveSteps(selectedPalette).map((step) => step.id))
-    insertStep(paletteId, leftLabel, rightLabel)
+    insertStep(paletteId, leftStepId, rightStepId)
     const updated = useProjectStore.getState().activeProject?.palettes.find((p) => p.id === paletteId)
     if (!updated) return
     const newStep = getActiveSteps(updated).find((step) => !oldStepIds.has(step.id))
@@ -290,6 +301,16 @@ export function ProjectScreen() {
   const displayedCurvePreview = displayedCurve && referencePalette && backgrounds
     ? realizeCurvePreview(referencePalette, displayedCurve, backgrounds)
     : null;
+  const linkedPalettes = selectedCurve ? linkedPalettesForCurve(palettes, selectedCurve) : [];
+  const selectedCurveOverrideCount = selectedCurve ? curveOverrideCount(palettes, selectedCurve) : 0;
+  const previewPalettes = curvePreview && backgrounds
+    ? palettes.map((palette) => palette.curveBindings?.[curvePreview.type] === curvePreview.id
+      ? applyCurvePreview(palette, curvePreview, backgrounds)
+      : palette)
+    : palettes;
+  const highlightedPaletteIds = new Set(
+    curvePreviewKind === 'drag' ? linkedPalettes.map((palette) => palette.id) : [],
+  );
 
   const openPalette = openPanelKey
     ? (palettes.find((p) => p.id === openPanelKey.paletteId) ?? null)
@@ -299,8 +320,29 @@ export function ProjectScreen() {
       ? (getActiveSteps(openPalette).find((s) => s.label === openPanelKey.stepLabel) ?? null)
       : null;
 
-  const { isDark, toggle } = useTheme();
-  const swatchCount = stepCount + 1;
+  const { appearance, setAppearance } = useTheme();
+  const swatchCount = stepCount;
+
+  function previewStepCount(count: number, strategy: RemappingStrategy = 'semantic-position') {
+    if (!activeProject) return;
+    const result = planProjectStepCount(activeProject, count, strategy);
+    if ('code' in result) {
+      toast.error(result.message);
+      return;
+    }
+    setStructuralPlan(result);
+  }
+
+  function commitStructuralPlan() {
+    if (!structuralPlan) return;
+    if (applyStructuralPlan(structuralPlan)) {
+      setStructuralPlan(null);
+      toast.success(`Updated project to ${structuralPlan.request.count} colors.`);
+    } else {
+      toast.error(useProjectStore.getState().lastDomainError?.message ?? 'Could not apply the structural update.');
+      setStructuralPlan(null);
+    }
+  }
 
   useAutoSave();
   useBeforeUnload();
@@ -365,14 +407,18 @@ export function ProjectScreen() {
               onPreviewPoint={(pointId, value) => previewSavedCurvePoint(displayedCurve.id, pointId, value)}
               onCommitPreview={commitCurvePreview}
               onCancelPreview={cancelCurvePreview}
+              linkedPaletteCount={linkedPalettes.length}
+              overrideCount={selectedCurveOverrideCount}
             />
           ) : activeTab === 'colors' && selectedPalette ? (
             <CurveEditor
               palette={selectedPalette}
               onUpdateCurveStep={updateCurveStep}
               onUpdateCurveStrategy={updateCurveStrategy}
+              onClearOverrides={clearCurveOverrides}
+              onClearAllOverrides={clearAllCurveOverrides}
               onSelectStep={(stepLabel) => handleOpenStep(selectedPalette.id, stepLabel)}
-              onInsertStep={(leftLabel, rightLabel) => handleInsertStep(selectedPalette.id, leftLabel, rightLabel)}
+              onInsertStep={(leftStepId, rightStepId) => handleInsertStep(selectedPalette.id, leftStepId, rightStepId)}
             />
           ) : activeTab === 'colors' ? (
             /* ── All colors view ── */
@@ -434,11 +480,12 @@ export function ProjectScreen() {
                   </div>
 
                   <ColorTable
-                    palettes={palettes}
+                    palettes={previewPalettes}
                     collapsed={tableCollapsed}
                     onSelectPalette={handleSelectPalette}
                     onSelectAndOpenStep={handleSelectAndOpenStep}
                     paletteRefs={paletteRefs}
+                    highlightedPaletteIds={highlightedPaletteIds}
                   />
                 </>
               )}
@@ -536,9 +583,9 @@ export function ProjectScreen() {
           <>
             <div className="flex items-center rounded-lg border border-bd-base dark:border-bd-base-dark h-7 px-2">
               <CompactBgInput
-                value={isDark ? backgrounds.dark : backgrounds.light}
-                label={isDark ? "Dark bg" : "Light bg"}
-                onCommit={(hex) => updateBackgrounds(isDark
+                value={previewMode === 'dark' ? backgrounds.dark : backgrounds.light}
+                label={previewMode === 'dark' ? "Dark bg" : "Light bg"}
+                onCommit={(hex) => updateBackgrounds(previewMode === 'dark'
                   ? { ...backgrounds, dark: hex }
                   : { ...backgrounds, light: hex }
                 )}
@@ -552,7 +599,7 @@ export function ProjectScreen() {
           <>
             <div className="flex items-center rounded-lg border border-bd-base dark:border-bd-base-dark overflow-hidden">
               <button
-                onClick={() => updateProjectStepCount(stepCount - 1)}
+                onClick={() => previewStepCount(stepCount - 1)}
                 disabled={stepCount <= MIN_STEPS}
                 className="w-7 h-7 flex items-center justify-center text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-base-dark hover:bg-surface-neutral-subtle-hover dark:hover:bg-surface-neutral-subtle-hover-dark disabled:opacity-30 disabled:cursor-not-allowed text-sm transition-colors"
               >−</button>
@@ -562,7 +609,7 @@ export function ProjectScreen() {
               </span>
               <div className="w-px h-4 bg-bd-base dark:bg-bd-base-dark flex-shrink-0" />
               <button
-                onClick={() => updateProjectStepCount(stepCount + 1)}
+                onClick={() => previewStepCount(stepCount + 1)}
                 disabled={stepCount >= MAX_STEPS}
                 className="w-7 h-7 flex items-center justify-center text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-base-dark hover:bg-surface-neutral-subtle-hover dark:hover:bg-surface-neutral-subtle-hover-dark disabled:opacity-30 disabled:cursor-not-allowed text-sm transition-colors"
               >+</button>
@@ -571,14 +618,27 @@ export function ProjectScreen() {
           </>
         )}
 
-        <ThemeToggle
-          isDark={isDark}
-          onToggle={() => {
-            const nextMode = isDark ? "light" : "dark";
-            if (palettes.length > 0) switchProjectPaletteMode(nextMode);
-            toggle();
-          }}
-        />
+        <div role="group" aria-label="System preview mode" className="flex items-center rounded-lg border border-bd-base dark:border-bd-base-dark overflow-hidden">
+          <span className="px-2 text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark select-none">Mode</span>
+          {(['light', 'dark'] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => switchProjectPaletteMode(mode)}
+              aria-pressed={previewMode === mode}
+              className={`h-7 px-2 text-[10px] capitalize transition-colors ${
+                previewMode === mode
+                  ? 'bg-surface-neutral-subtle-active dark:bg-surface-neutral-subtle-active-dark text-fg-base dark:text-fg-base-dark'
+                  : 'text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-subtle-dark'
+              }`}
+            >
+              {mode}
+            </button>
+          ))}
+        </div>
+        <div className="w-px h-4 bg-bd-base dark:bg-bd-base-dark flex-shrink-0" />
+
+        <ThemeToggle appearance={appearance} onChange={setAppearance} />
 
         {palettes.length > 0 && (
           <>
@@ -602,6 +662,15 @@ export function ProjectScreen() {
       )}
       {showExport && (
         <ExportModal scope="project" onClose={() => setShowExport(false)} />
+      )}
+      {structuralPlan && (
+        <StructuralChangePreviewModal
+          plan={structuralPlan}
+          previousCount={stepCount}
+          onApply={commitStructuralPlan}
+          onCancel={() => setStructuralPlan(null)}
+          onStrategyChange={(strategy) => previewStepCount(structuralPlan.request.count, strategy)}
+        />
       )}
     </div>
   );

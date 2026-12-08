@@ -13,7 +13,7 @@ export function LibraryScreen() {
   const openProject = useProjectStore((s) => s.openProject)
   const renameLibraryProject = useProjectStore((s) => s.renameLibraryProject)
   const removeProject = useProjectStore((s) => s.removeProject)
-  const { isDark, toggle } = useTheme()
+  const { appearance, setAppearance } = useTheme()
 
   const [showModal, setShowModal] = useState(false)
 
@@ -30,7 +30,7 @@ export function LibraryScreen() {
           <h1 className="text-xl font-semibold text-fg-base dark:text-fg-base-dark">Kulay</h1>
         </div>
         <div className="flex items-center gap-2">
-          <ThemeToggle isDark={isDark} onToggle={toggle} />
+          <ThemeToggle appearance={appearance} onChange={setAppearance} />
           <button
             onClick={() => setShowModal(true)}
             className="rounded-lg bg-surface-neutral-strong-rest dark:bg-surface-neutral-strong-rest-dark text-fg-inverted dark:text-fg-inverted-dark text-sm font-medium px-4 py-2 hover:bg-surface-neutral-strong-hover dark:hover:bg-surface-neutral-strong-hover-dark transition-colors"

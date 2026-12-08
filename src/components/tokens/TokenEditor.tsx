@@ -1,11 +1,14 @@
 import { useState, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { IconSparkles, IconRefresh, IconX, IconChevronDown, IconChevronRight, IconAlertTriangle } from '@tabler/icons-react'
-import type { Palette } from '../../types/project'
+import type { Palette, Project } from '../../types/project'
 import type { Theme, ThemeToken, TokenGroup, TokenRef } from '../../types/tokens'
 import { getActiveSteps } from '../../types/project'
 import { resolveToken, isBrokenRef } from '../../lib/tokenResolve'
 import type { PaletteRole } from '../../lib/tokenSuggest'
+import { affectedTokensForRole, buildSemanticPaletteProposal, getSemanticRoleCopy, type SemanticPaletteProposal } from '../../lib/semanticPaletteProposal'
+import type { SemanticPaletteProposalSettings } from '../../lib/semanticPaletteProposal'
+import { SemanticPaletteProposalModal } from './SemanticPaletteProposalModal'
 
 // ── Tree parsing ──────────────────────────────────────────────────────────────
 
@@ -248,6 +251,8 @@ const SEMANTIC_ROLES: { role: PaletteRole; label: string; fallbackColor: string 
 ]
 
 function getCurrentPaletteIdForRole(theme: Theme, role: PaletteRole): string | null {
+  const explicit = theme.roleOverrides?.[role === 'unknown' ? 'brand' : role]
+  if (explicit) return explicit
   const counts = new Map<string, number>()
   for (const group of theme.groups) {
     for (const token of group.tokens) {
@@ -300,9 +305,9 @@ function RoleSelector({
       {open && (
         <div className="flex flex-col pb-1.5">
           {SEMANTIC_ROLES.map(({ role, label, fallbackColor }) => {
-            const currentPaletteId = getCurrentPaletteIdForRole(theme, role)
-            const currentPalette   = palettes.find((p) => p.id === currentPaletteId)
             const isMissing        = missingRoles.includes(role)
+            const currentPaletteId = isMissing ? null : getCurrentPaletteIdForRole(theme, role)
+            const currentPalette   = palettes.find((p) => p.id === currentPaletteId)
 
             // Swatch: mid-tone step from the assigned palette, or fallback colour
             const swatchSteps  = currentPalette ? getActiveSteps(currentPalette) : null
@@ -310,13 +315,14 @@ function RoleSelector({
               ? swatchSteps[Math.floor(swatchSteps.length * 0.45)]?.hex ?? fallbackColor
               : null
 
-            function handleChange(paletteId: string) {
-              if (paletteId === '__generate__') onGenerateRole(role)
-              else if (paletteId) onAssignRole(role, paletteId)
-            }
+            const affectedIds = isMissing ? affectedTokensForRole(theme, role) : []
+            const representative = isMissing
+              ? theme.groups.flatMap((group) => group.tokens).filter((token) => affectedIds.includes(token.id)).slice(0, 2)
+              : []
 
             return (
-              <div key={role} className="flex items-center gap-2 px-3 py-[3px]">
+              <div key={role} className={isMissing ? 'border-y border-amber-400/20 bg-amber-500/5 py-1' : ''}>
+              <div className="flex items-center gap-2 px-3 py-[3px]">
                 {/* Colour dot */}
                 <div
                   className="w-2 h-2 rounded-full flex-shrink-0"
@@ -331,15 +337,23 @@ function RoleSelector({
 
                 <select
                   value={currentPaletteId ?? ''}
-                  onChange={(e) => handleChange(e.target.value)}
+                  onChange={(e) => { if (e.target.value) onAssignRole(role, e.target.value) }}
+                  aria-label={`Palette for ${label}`}
                   className="flex-1 min-w-0 text-[10px] bg-transparent text-fg-muted dark:text-fg-muted-dark border border-bd-base dark:border-bd-base-dark rounded px-1 py-[1px] cursor-pointer appearance-none truncate"
                 >
                   <option value="">—</option>
                   {palettes.map((p) => (
                     <option key={p.id} value={p.id}>{p.name}</option>
                   ))}
-                  <option value="__generate__">+ Generate new…</option>
                 </select>
+              </div>
+              {isMissing && <div className="px-3 pb-1.5 pl-[30px]">
+                <p className="text-[9px] leading-relaxed text-fg-placeholder dark:text-fg-placeholder-dark">{getSemanticRoleCopy(role).explanation}</p>
+                <p className="mt-0.5 text-[9px] text-amber-700 dark:text-amber-300">
+                  {affectedIds.length} affected token{affectedIds.length === 1 ? '' : 's'}{representative.length > 0 ? ` · ${representative.map((token) => token.description).join(' · ')}` : ''}
+                </p>
+                <button type="button" onClick={() => onGenerateRole(role)} className="mt-1 text-[10px] font-medium text-amber-700 underline-offset-2 hover:underline dark:text-amber-300">Generate suggestion</button>
+              </div>}
               </div>
             )
           })}
@@ -441,16 +455,25 @@ function TokenGroupSection({
 // ── Main editor ───────────────────────────────────────────────────────────────
 
 interface Props {
+  project: Project
   theme: Theme | null
   palettes: Palette[]
   missingRoles: PaletteRole[]
   onSuggest: () => void
   onAssign: (tokenId: string, mode: 'light' | 'dark', ref: TokenRef | null) => void
   onAssignRole: (role: PaletteRole, paletteId: string) => void
-  onGenerateRole: (role: PaletteRole) => void
+  onApplyProposal: (proposal: SemanticPaletteProposal) => boolean
 }
 
-export function TokenEditor({ theme, palettes, missingRoles, onSuggest, onAssign, onAssignRole, onGenerateRole }: Props) {
+export function TokenEditor({ project, theme, palettes, missingRoles, onSuggest, onAssign, onAssignRole, onApplyProposal }: Props) {
+  const [proposal, setProposal] = useState<SemanticPaletteProposal | null>(null)
+
+  function updateProposalSettings(settings: Partial<SemanticPaletteProposalSettings>) {
+    setProposal((current) => current
+      ? buildSemanticPaletteProposal(project, current.role, { ...current.settings, ...settings })
+      : null)
+  }
+
   if (!theme) {
     return (
       <div className="flex flex-col flex-1 items-center justify-center gap-4 p-8 text-center">
@@ -500,7 +523,7 @@ export function TokenEditor({ theme, palettes, missingRoles, onSuggest, onAssign
         palettes={palettes}
         missingRoles={missingRoles}
         onAssignRole={onAssignRole}
-        onGenerateRole={onGenerateRole}
+        onGenerateRole={(role) => setProposal(buildSemanticPaletteProposal(project, role))}
       />
 
       {/* Token groups */}
@@ -515,6 +538,15 @@ export function TokenEditor({ theme, palettes, missingRoles, onSuggest, onAssign
           />
         ))}
       </div>
+      {proposal && <SemanticPaletteProposalModal
+        proposal={proposal}
+        onAdd={() => {
+          if (onApplyProposal(proposal)) setProposal(null)
+        }}
+        onSettingsChange={updateProposalSettings}
+        onReset={() => setProposal(buildSemanticPaletteProposal(project, proposal.role))}
+        onCancel={() => setProposal(null)}
+      />}
     </div>
   )
 }

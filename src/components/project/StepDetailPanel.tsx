@@ -1,12 +1,19 @@
 import { useState, useEffect, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { IconChevronDown, IconChevronRight, IconPencil, IconTrash, IconLock, IconLockOpen } from '@tabler/icons-react'
-import type { Palette, PaletteStep, PalettePreset } from '../../types/project'
+import type { CurveType, Palette, PaletteStep, PalettePreset } from '../../types/project'
 import { DEFAULT_LIGHTNESS_RANGE, DEFAULT_PRESET, PALETTE_PRESETS, getActiveSteps } from '../../types/project'
 import { useProjectStore } from '../../store/useProjectStore'
 import { contrastRatio, wcagLabel, relativeLuminance } from '../../lib/wcag'
 import { parseColorInput } from '../../lib/colorInput'
 import { parseCurveInputValue } from '../../lib/curveChart'
+import { curveSemanticPosition, sampleCurveCorrection } from '../../lib/savedCurves'
+
+const CURVE_CHANNELS: Array<{ type: CurveType; label: string }> = [
+  { type: 'lightness', label: 'Lightness' },
+  { type: 'chroma', label: 'Chroma' },
+  { type: 'hue', label: 'Hue' },
+]
 
 interface Props {
   palette: Palette
@@ -207,6 +214,7 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
   const updatePaletteCurve = useProjectStore((s) => s.updatePaletteCurve)
   const updatePaletteLightnessDistribution = useProjectStore((s) => s.updatePaletteLightnessDistribution)
   const renamePalette = useProjectStore((s) => s.renamePalette)
+  const resetCurveOverridePoint = useProjectStore((s) => s.resetCurveOverridePoint)
   const projectLightnessRange = useProjectStore((s) => s.activeProject?.lightnessRange ?? DEFAULT_LIGHTNESS_RANGE)
   const backgrounds = useProjectStore((s) => s.activeProject?.backgrounds ?? { light: '#FFFFFF', dark: '#000000' })
 
@@ -273,6 +281,13 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
   const rgbB = parseInt(step.hex.slice(5, 7), 16)
 
   const stepName = `${palette.name}-${step.label}`
+  const localOverrideChannels = step.isBase ? [] : CURVE_CHANNELS.filter(({ type }) => (
+    palette.curveBindings?.[type]
+    && Math.abs(sampleCurveCorrection(
+      palette.curveCorrections?.[type]?.[palette.activeMode],
+      curveSemanticPosition(step, palette.activeMode),
+    )) > 0.0001
+  ))
 
   // Full-ramp copy strings — copy all steps in that format
   const rampHexCopy = allSteps.map((s) => s.hex.toUpperCase()).join('\n')
@@ -290,7 +305,7 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
   function commitColor(colorStr: string) {
     const result = parseColorInput(colorStr)
     if (!result.ok) return
-    updateStepHex(palette.id, step.label, result.hex)
+    updateStepHex(palette.id, step.id, result.hex)
   }
 
   function commitHex(raw: string) {
@@ -298,7 +313,7 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
     const result = parseColorInput(raw)
     if (!result.ok) { setHexError(result.error); return }
     setHexError('')
-    updateStepHex(palette.id, step.label, result.hex)
+    updateStepHex(palette.id, step.id, result.hex)
   }
 
   return (
@@ -346,6 +361,27 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
       </div>
 
       {curveTools}
+
+      {localOverrideChannels.length > 0 && (
+        <section className="border-b border-bd-base p-3 dark:border-bd-base-dark" aria-label={`Local overrides for step ${step.label}`}>
+          <div className="mb-2 text-[11px] font-medium text-fg-muted dark:text-fg-muted-dark">Local override</div>
+          <p className="mb-2 text-[10px] leading-relaxed text-fg-placeholder dark:text-fg-placeholder-dark">
+            This step differs from its shared curve in {palette.activeMode === 'dark' ? 'Dark' : 'Light'} mode.
+          </p>
+          <div className="flex flex-wrap gap-1">
+            {localOverrideChannels.map(({ type, label }) => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => resetCurveOverridePoint(palette.id, step.id, type)}
+                className="rounded-md border border-bd-base px-2 py-1 text-[10px] text-fg-muted hover:border-bd-hover hover:text-fg-base dark:border-bd-base-dark dark:text-fg-muted-dark dark:hover:border-bd-hover-dark dark:hover:text-fg-base-dark"
+              >
+                Reset {label} point
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* ── Preset ── */}
       <div className="order-2 flex flex-col gap-2.5 p-3 border-b border-bd-base dark:border-bd-base-dark">
@@ -526,7 +562,7 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
             <span className="text-[11px] font-medium text-fg-muted dark:text-fg-subtle-dark">{stepName}</span>
             {step.isBase && <span className="text-[9px] text-fg-placeholder dark:text-fg-placeholder-dark">Base</span>}
             <button
-              onClick={() => step.locked ? unlockStep(palette.id, step.label) : lockStep(palette.id, step.label)}
+              onClick={() => step.locked ? unlockStep(palette.id, step.id) : lockStep(palette.id, step.id)}
               title={step.locked ? 'Unlock step' : 'Lock step'}
               aria-label={step.locked ? 'Unlock step' : 'Lock step'}
               className="w-5 h-5 flex items-center justify-center rounded text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-muted dark:hover:text-fg-muted-dark hover:bg-surface-neutral-subtle-active dark:hover:bg-surface-neutral-subtle-active-dark transition-colors"
@@ -544,13 +580,13 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
 
         <div className="flex items-center gap-1.5">
           <button
-            onClick={() => recalibratePaletteToStep(palette.id, step.label)}
+            onClick={() => recalibratePaletteToStep(palette.id, step.id)}
             className="flex-1 flex items-center justify-center text-xs py-1.5 rounded-lg border border-bd-base dark:border-bd-base-dark text-fg-muted dark:text-fg-muted-dark hover:border-bd-strong dark:hover:border-bd-strong-dark hover:text-fg-base dark:hover:text-fg-base-dark bg-surface-control dark:bg-surface-control-dark transition-colors"
           >
             Recalibrate
           </button>
           <button
-            onClick={() => { deleteStep(palette.id, step.label); onClose() }}
+            onClick={() => { deleteStep(palette.id, step.id); onClose() }}
             disabled={!canDelete}
             title="Delete step"
             aria-label="Delete step"

@@ -5,6 +5,7 @@ import type { RealizedCurveSample } from '../../lib/savedCurves'
 import { curveShapePresets } from '../../lib/savedCurves'
 import { parseCurveInputValue } from '../../lib/curveChart'
 import { hueCurveValueToDegrees, hueDegreesToCurveValue } from '../../lib/curveEngine'
+import { curveOverrideCount, linkedPalettesForCurve } from '../../lib/projectSelectors'
 
 const PRESET_LABELS: Record<CurveShapePreset, string> = {
   linear: 'Linear',
@@ -115,7 +116,9 @@ export function CurveDetailPanel({
   onDetach: (paletteId: string) => void
   onClose: () => void
 }) {
-  const linkedPalettes = palettes.filter((palette) => palette.curveBindings?.[curve.type] === curve.id)
+  const linkedPalettes = linkedPalettesForCurve(palettes, curve)
+  const overrideCount = curveOverrideCount(palettes, curve)
+  const [pendingDetachId, setPendingDetachId] = useState<string | null>(null)
   const presets = curveShapePresets(curve.type)
   const darkPreview = samples.length > 1 && samples[0]!.semanticPosition > samples[samples.length - 1]!.semanticPosition
   const points = [...curve.points].sort((a, b) => darkPreview ? b.position - a.position : a.position - b.position)
@@ -125,7 +128,11 @@ export function CurveDetailPanel({
       <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-bd-base bg-surface-sunken px-3 py-2.5 dark:border-bd-base-dark dark:bg-surface-sunken-dark">
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[13px] font-semibold text-fg-base dark:text-fg-base-dark">{curve.name}</span>
-          <span className="block text-[9px] capitalize text-fg-placeholder dark:text-fg-placeholder-dark">{curve.type} curve</span>
+          <span className="block text-[9px] text-fg-placeholder dark:text-fg-placeholder-dark">
+            {linkedPalettes.length > 1 ? 'Shared curve' : `${curve.type[0]!.toUpperCase()}${curve.type.slice(1)} curve`}
+            {linkedPalettes.length > 0 ? ` · ${linkedPalettes.length} ${linkedPalettes.length === 1 ? 'palette' : 'palettes'}` : ''}
+            {overrideCount > 0 ? ` · ${overrideCount} local ${overrideCount === 1 ? 'override' : 'overrides'}` : ''}
+          </span>
         </span>
         <button
           type="button"
@@ -246,21 +253,40 @@ export function CurveDetailPanel({
           <p className="text-[10px] leading-relaxed text-fg-placeholder dark:text-fg-placeholder-dark">This curve is not linked to a color.</p>
         ) : (
           <div className="flex flex-col gap-1">
-            {linkedPalettes.map((palette) => (
-              <div key={palette.id} className="flex min-h-7 items-center gap-2">
-                <span className="h-3 w-3 rounded-full border border-black/10" style={{ backgroundColor: palette.baseHex }} />
-                <span className="min-w-0 flex-1 truncate text-[10px] text-fg-subtle dark:text-fg-subtle-dark">{palette.name}</span>
-                <button
-                  type="button"
-                  onClick={() => onDetach(palette.id)}
-                  title={`Detach ${palette.name}`}
-                  aria-label={`Detach ${palette.name}`}
-                  className="flex h-6 w-6 items-center justify-center rounded text-fg-placeholder hover:bg-surface-neutral-subtle-hover hover:text-fg-base dark:text-fg-placeholder-dark dark:hover:bg-surface-neutral-subtle-hover-dark dark:hover:text-fg-base-dark"
-                >
-                  <IconLinkOff size={12} stroke={1.75} />
-                </button>
-              </div>
-            ))}
+            {linkedPalettes.map((palette) => {
+              const paletteOverrides = (palette.curveCorrections?.[curve.type]?.light.length ?? 0)
+                + (palette.curveCorrections?.[curve.type]?.dark.length ?? 0)
+              const confirming = pendingDetachId === palette.id
+              return (
+                <div key={palette.id} className="rounded-md">
+                  <div className="flex min-h-7 items-center gap-2">
+                    <span className="h-3 w-3 rounded-full border border-black/10" style={{ backgroundColor: palette.baseHex }} />
+                    <span className="min-w-0 flex-1 truncate text-[10px] text-fg-subtle dark:text-fg-subtle-dark">{palette.name}</span>
+                    {confirming ? (
+                      <div className="flex items-center gap-1">
+                        <button type="button" onClick={() => setPendingDetachId(null)} className="h-6 px-1.5 text-[9px] text-fg-muted dark:text-fg-muted-dark">Cancel</button>
+                        <button type="button" onClick={() => { onDetach(palette.id); setPendingDetachId(null) }} className="h-6 rounded bg-surface-neutral-strong-rest px-1.5 text-[9px] font-medium text-fg-inverted dark:bg-surface-neutral-strong-rest-dark dark:text-fg-inverted-dark">Detach</button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setPendingDetachId(palette.id)}
+                        title={`Detach ${palette.name}`}
+                        aria-label={`Detach ${palette.name}`}
+                        className="flex h-6 w-6 items-center justify-center rounded text-fg-placeholder hover:bg-surface-neutral-subtle-hover hover:text-fg-base dark:text-fg-placeholder-dark dark:hover:bg-surface-neutral-subtle-hover-dark dark:hover:text-fg-base-dark"
+                      >
+                        <IconLinkOff size={12} stroke={1.75} />
+                      </button>
+                    )}
+                  </div>
+                  {confirming && (
+                    <p className="pb-2 pl-5 text-[9px] leading-relaxed text-fg-placeholder dark:text-fg-placeholder-dark">
+                      This removes the shared relationship{paletteOverrides > 0 ? ` and ${paletteOverrides} local ${paletteOverrides === 1 ? 'override' : 'overrides'}` : ''}.
+                    </p>
+                  )}
+                </div>
+              )
+            })}
           </div>
         )}
       </section>
