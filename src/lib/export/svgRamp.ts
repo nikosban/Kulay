@@ -1,6 +1,7 @@
 import type { Palette } from '../../types/project'
 import { getActiveSteps } from '../../types/project'
 import { relativeLuminance } from '../wcag'
+import { uniqueNames } from './uniqueNames'
 import { triggerDownload } from './download'
 import JSZip from 'jszip'
 
@@ -40,10 +41,8 @@ export function exportPaletteSvg(palette: Palette): void {
 
 export async function exportProjectSvgZip(projectName: string, palettes: Palette[]): Promise<void> {
   const zip = new JSZip()
-  for (const palette of palettes) {
-    const svg = buildSvgRamp(palette)
-    zip.file(`${palette.name.toLowerCase().replace(/\s+/g, '-')}.svg`, svg)
-  }
+  const names = uniqueNames(palettes.map((palette) => palette.name.toLowerCase().replace(/\s+/g, '-')))
+  palettes.forEach((palette, index) => zip.file(`${names[index]}.svg`, buildSvgRamp(palette)))
   const blob = await zip.generateAsync({ type: 'blob' })
   triggerDownload(blob, `${projectName.toLowerCase().replace(/\s+/g, '-')}-svgs.zip`)
 }

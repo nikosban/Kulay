@@ -478,6 +478,15 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
   },
 
   closeProject: () => {
+    const { activeProject, isDirty } = get()
+    if (activeProject && isDirty) {
+      try {
+        const saved = loadProject(activeProject.id)
+        set((s) => ({ libraryProjects: patchLibrary(s.libraryProjects, saved) }))
+      } catch {
+        // Nothing readable is stored, so keep the in-memory copy listed.
+      }
+    }
     if (deletionTimer) { clearTimeout(deletionTimer); deletionTimer = null }
     set({ activeProject: null, isDirty: false, lastSavedAt: null, pendingDeletion: null, curveHistoryPast: [], curveHistoryFuture: [], curvePreview: null, curvePreviewKind: null })
   },
@@ -1174,23 +1183,6 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
     const rightStep = rightStepId !== null ? (steps.find((s) => s.id === rightStepId) ?? null) : null
     if (!leftStep && !rightStep) return
 
-    // Compute the new label position
-    let newLabel: number
-    if (leftStep && rightStep) {
-      newLabel = Math.round((leftStep.label + rightStep.label) / 2)
-    } else if (leftStep) {
-      const prevIdx = steps.indexOf(leftStep) - 1
-      const spacing = prevIdx >= 0 ? leftStep.label - steps[prevIdx]!.label : leftStep.label
-      newLabel = leftStep.label + Math.round(spacing / 2)
-    } else {
-      const rightIdx = steps.indexOf(rightStep!)
-      const nextIdx = rightIdx + 1
-      const spacing = nextIdx < steps.length ? steps[nextIdx]!.label - rightStep!.label : rightStep!.label
-      newLabel = rightStep!.label - Math.round(spacing / 2)
-      if (newLabel < 0) newLabel = Math.round(rightStep!.label / 2)
-    }
-    if (steps.some((s) => s.label === newLabel)) return
-
     // Generate n+1 fresh steps from this palette's effective curve and find
     // the step closest to the requested insertion position.
     const mode = palette.activeMode
@@ -1221,7 +1213,7 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
     const newStep: PaletteStep = {
       id: crypto.randomUUID(),
       position: freshColor.position,
-      label: newLabel,
+      label: 0, // replaced by applyProjectLabels below
       hex: freshColor.hex,
       isBase: false,
       locked: false,
@@ -1232,9 +1224,10 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
         onDark: contrastRatio(freshColor.hex, activeProject.backgrounds.dark),
       },
     }
-    const withStep = updateActiveSteps(palette, (ss) =>
-      [...ss, newStep].sort((a, b) => a.label - b.label),
-    )
+    const withStep = updateActiveSteps(palette, (ss) => {
+      const index = leftStep ? ss.indexOf(leftStep) + 1 : ss.indexOf(rightStep!)
+      return [...ss.slice(0, index), newStep, ...ss.slice(index)]
+    })
     const updatedPalette = materializeBoundCurves(
       applyProjectLabels(regeneratePalette(withStep, steps.length + 1, activeProject.backgrounds, lRange, opts), activeProject),
       activeProject,

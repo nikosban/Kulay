@@ -1,10 +1,15 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
+import JSZip from 'jszip'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LibraryScreen } from './components/library/LibraryScreen'
 import { ThemeProvider } from './contexts/ThemeContext'
 import { useAutoSave } from './hooks/useAutoSave'
-import { generatePalette } from './lib/generatePalette'
+import { generatePalette, relabelPalette } from './lib/generatePalette'
+import { buildTailwindJs } from './lib/export/tailwindConfig'
+import { exportProjectSvgZip } from './lib/export/svgRamp'
+import * as download from './lib/export/download'
+import { deserializeProject } from './lib/serialization'
 import { sortPalettes } from './lib/paletteSort'
 import { planProjectStepCount } from './lib/structuralChangePlanner'
 import { useProjectStore } from './store/useProjectStore'
@@ -181,6 +186,66 @@ describe('palette order', () => {
     store().reorderPalettes(sortPalettes(project().palettes).map((palette) => palette.id))
     store().addPalette(generatePalette('#f59e0b', 10, backgrounds, []))
     expect(project().palettes).toEqual(sortPalettes(project().palettes))
+  })
+})
+
+describe('discarding changes', () => {
+  it('shows the saved project in the library', () => {
+    const name = project().palettes[0]!.name
+    store().renamePalette(project().palettes[0]!.id, 'Discarded')
+    store().closeProject()
+    expect(store().libraryProjects[0]!.palettes[0]!.name).toBe(name)
+  })
+})
+
+describe('inserting steps', () => {
+  it('works at every position with tightly spaced custom labels', () => {
+    const labels = Array.from({ length: 10 }, (_, index) => 50 + index)
+    store().setLabelScale({ end: 59, labels })
+    const initial = project()
+    for (let index = 0; index <= 10; index++) {
+      useProjectStore.setState({ activeProject: initial })
+      const palette = initial.palettes[0]!
+      const steps = palette.modes.light
+      store().insertStep(palette.id, steps[index - 1]?.id ?? null, steps[index]?.id ?? null)
+      const result = project().palettes[0]!.modes.light
+      expect(result).toHaveLength(11)
+      expect(new Set(result.map((step) => step.label)).size).toBe(11)
+      expect(new Set(result.map((step) => step.id)).size).toBe(11)
+    }
+  })
+})
+
+describe('50-1000 labels', () => {
+  it('includes 500 at the default step count and stays increasing at every count', () => {
+    for (let count = 2; count <= 20; count++) {
+      const labels = relabelPalette(generatePalette('#2563eb', count, backgrounds, []), '50-1000').modes.light.map((step) => step.label)
+      expect(labels[0]).toBe(50)
+      expect(labels[count - 1]).toBe(1000)
+      expect(labels.every((label, index) => index === 0 || label > labels[index - 1]!)).toBe(true)
+      if (count === 10) expect(labels).toEqual([50, 200, 300, 400, 500, 600, 700, 800, 900, 1000])
+    }
+  })
+
+  it('updates labels stored by an earlier version', () => {
+    const stored = structuredClone(project())
+    stored.palettes[0]!.modes.light[4]!.label = 450
+    expect(deserializeProject(JSON.stringify(stored), stored.id).palettes[0]!.modes.light[4]!.label).toBe(500)
+  })
+})
+
+describe('exports with duplicate names', () => {
+  it('keeps every palette', async () => {
+    const palettes = ['Blue', 'blue', 'Blue'].map((name) => ({ ...project().palettes[0]!, name }))
+    const config = buildTailwindJs(palettes)
+    for (const key of ['"blue":', '"blue-2":', '"blue-3":']) expect(config).toContain(key)
+
+    vi.useRealTimers()
+    const save = vi.spyOn(download, 'triggerDownload').mockImplementation(() => {})
+    const files = vi.spyOn(JSZip.prototype, 'file')
+    await exportProjectSvgZip('Project', palettes)
+    expect(save).toHaveBeenCalledOnce()
+    expect(files.mock.calls.map(([name]) => name)).toEqual(['blue.svg', 'blue-2.svg', 'blue-3.svg'])
   })
 })
 

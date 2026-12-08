@@ -227,7 +227,8 @@ function migrateProject(project: Project): Project {
     curveSets: migrateCurveSets(project.curveSets ?? legacyCurvePresets),
   }
   const scale: unknown = project.labelScale
-  if (scale === '50-100' || scale === '50-1000') return migrated
+  // Reapply the preset so stored labels match those given to palettes edited later.
+  if (scale === '50-100' || scale === '50-1000') return relabelProject(migrated, scale)
   if (isValidCustomLabelScale(scale)) return migrated
 
   const fallback = scale === '0-10' || scale === '0-100' ? '50-100' : DEFAULT_LABEL_SCALE

@@ -1,5 +1,6 @@
 import type { Project, Palette } from '../../types/project'
 import { getActiveSteps } from '../../types/project'
+import { uniqueNames } from './uniqueNames'
 import { triggerDownload } from './download'
 
 const TAILWIND_DEFAULTS = new Set([
@@ -14,13 +15,14 @@ export function getTailwindConflicts(palettes: Palette[]): string[] {
     .map((p) => p.name)
 }
 
-function paletteToColorObj(palette: Palette): string {
+function paletteToColorObj(palette: Palette, key: string): string {
   const lines = getActiveSteps(palette).map((s) => `          ${s.label}: "${s.hex}",`)
-  return `        ${JSON.stringify(palette.name.toLowerCase())}: {\n${lines.join('\n')}\n        },`
+  return `        ${JSON.stringify(key)}: {\n${lines.join('\n')}\n        },`
 }
 
-function buildTailwindJs(palettes: Palette[]): string {
-  const colorBlocks = palettes.map(paletteToColorObj).join('\n')
+export function buildTailwindJs(palettes: Palette[]): string {
+  const keys = uniqueNames(palettes.map((palette) => palette.name.toLowerCase()))
+  const colorBlocks = palettes.map((palette, index) => paletteToColorObj(palette, keys[index]!)).join('\n')
   return `module.exports = {
   theme: {
     extend: {

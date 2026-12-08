@@ -456,6 +456,14 @@ export function relabelPalette(palette: Palette, scale: LabelScale): Palette {
       return steps.map((step, index) => ({ ...step, label: stepLabels[index]! }))
     }
 
+    // Whole hundreds keep familiar labels such as 500 on the scale.
+    if (scale === '50-1000' && steps.length <= 11) {
+      return steps.map((step, index) => ({
+        ...step,
+        label: index === 0 ? LABEL_SCALE_START : Math.round((LABEL_SCALE_START + (index / intervals) * span) / 100) * 100,
+      }))
+    }
+
     // Use a finer grid when the requested range has too few preset slots.
     const snap = intervals <= span / presetSnap ? presetSnap : intervals <= span ? 1 : 0.001
     return steps.map((step, index) => {
