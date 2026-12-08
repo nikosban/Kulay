@@ -2,27 +2,21 @@ import { create } from 'zustand'
 import { toast } from 'sonner'
 import type { Project, Palette, PaletteStep, LightnessRange, LabelScale, PalettePreset, CurveShapePreset, CurveType, CurveSetDefinition, SavedCurve, CurveCorrectionPoint, CurveConstraintStrategy, CurveValues } from '../types/project'
 import type { TokenRef } from '../types/tokens'
-import { suggestTheme, getTargetHueForRole, getBrandHueFromPalettes, type PaletteRole } from '../lib/tokenSuggest'
+import { buildRoleOverrides, preserveManualTokenOverrides, suggestTheme, type PaletteRole } from '../lib/tokenSuggest'
 import { DEFAULT_LABEL_SCALE, PALETTE_PRESETS, getActiveSteps } from '../types/project'
 import { createProject } from '../lib/projectFactory'
 import { saveProject, loadProject, deleteProject, listProjectIds, CorruptedProjectError } from '../lib/storage'
 import { sortPalettes } from '../lib/paletteSort'
-import { recalcContrast, regeneratePalette, autoUpdatePalette, generateDarkMode, generateModeSteps, normalizeTailwindLabels, relabelPalette, paletteGenOpts, validateBasePosition, generatePalette, type GenOpts } from '../lib/generatePalette'
+import { recalcContrast, regeneratePalette, autoUpdatePalette, generateDarkMode, generateModeSteps, normalizeTailwindLabels, relabelPalette, paletteGenOpts, validateBasePosition } from '../lib/generatePalette'
 import { adjustStepForWcagTarget } from '../lib/wcagTarget'
 import { hexToOklch } from '../lib/color'
 import { inferPaletteName } from '../lib/paletteName'
 import { contrastRatio } from '../lib/wcag'
-import { generateDiverseColor } from '../lib/randomColor'
 import { applyCurveShapePreset as reshapeCurveAsset, applySavedCurve as applyCurveAsset, captureCurve, curveSemanticPosition, sampleCurve, sampleCurveCorrection, updateCurveAtPosition, updateCurvePointById } from '../lib/savedCurves'
 import { constrainCurveStepValue, curvePlotValue } from '../lib/curveChart'
 import { curveValuesFromOklch, editCurveIntent, renderCurveValues } from '../lib/curveEngine'
-
-function projectGenOpts(project: Project): GenOpts {
-  return {
-    envelopeExponent: project.envelopeExponent,
-    lightnessDistribution: project.lightnessDistribution,
-  }
-}
+import type { StructuralProjectPlan } from '../lib/structuralChangePlanner'
+import type { SemanticPaletteProposal } from '../lib/semanticPaletteProposal'
 
 function applyProjectLabels(palette: Palette, project: Project): Palette {
   return relabelPalette(
@@ -45,6 +39,12 @@ function countLockedLost(palettes: Palette[], newStepCount: number): number {
 
 const MIN_STEPS = 2
 const MAX_STEPS = 20
+const MAX_PALETTES = 10
+
+export interface DomainError {
+  code: 'palette-limit' | 'step-limit' | 'invalid-reorder' | 'structural-apply-failed' | 'semantic-apply-failed'
+  message: string
+}
 
 let deletionTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -53,16 +53,15 @@ interface PendingDeletion {
   index: number
 }
 
-interface CurveEditHistoryEntry {
-  before: SavedCurve
-  after: SavedCurve
-}
+type CurveEditHistoryEntry =
+  | { kind: 'curve'; before: SavedCurve; after: SavedCurve }
+  | { kind: 'palette'; before: Palette; after: Palette }
+  | { kind: 'project'; before: Project; after: Project }
 
 interface ProjectStore {
   libraryProjects: Project[]
   activeProject: Project | null
   isDirty: boolean
-  tokenMissingRoles: PaletteRole[]
   lastSavedAt: number | null
   corruptedCount: number
   pendingDeletion: PendingDeletion | null
@@ -71,6 +70,7 @@ interface ProjectStore {
   curveHistoryFuture: CurveEditHistoryEntry[]
   curvePreview: SavedCurve | null
   curvePreviewKind: 'preset' | 'drag' | null
+  lastDomainError: DomainError | null
 
   loadLibrary: () => void
   openProject: (id: string) => void
@@ -86,14 +86,18 @@ interface ProjectStore {
   undoDeletePalette: () => void
   commitDeletion: () => void
   updateProjectStepCount: (count: number) => void
+  applyStructuralPlan: (plan: StructuralProjectPlan) => boolean
   updatePaletteStepCount: (paletteId: string, count: number) => void
   updateBackgrounds: (backgrounds: { light: string; dark: string }) => void
   switchPaletteMode: (paletteId: string, mode: 'light' | 'dark') => void
   switchProjectPaletteMode: (mode: 'light' | 'dark') => void
-  lockStep: (paletteId: string, stepLabel: number) => void
-  unlockStep: (paletteId: string, stepLabel: number) => void
-  updateStepHex: (paletteId: string, stepLabel: number, hex: string) => void
-  updateCurveStep: (paletteId: string, stepLabel: number, type: CurveType, value: number) => void
+  lockStep: (paletteId: string, stepId: string) => void
+  unlockStep: (paletteId: string, stepId: string) => void
+  updateStepHex: (paletteId: string, stepId: string, hex: string) => void
+  updateCurveStep: (paletteId: string, stepId: string, type: CurveType, value: number) => void
+  resetCurveOverridePoint: (paletteId: string, stepId: string, type: CurveType) => void
+  clearCurveOverrides: (paletteId: string, type: CurveType) => void
+  clearAllCurveOverrides: (paletteId: string) => void
   updateCurveStrategy: (paletteId: string, type: CurveType, strategy: CurveConstraintStrategy) => void
   updateSavedCurveAtPosition: (curveId: string, position: number, value: number) => void
   updateSavedCurvePoint: (curveId: string, pointId: string, value: number) => void
@@ -111,17 +115,17 @@ interface ProjectStore {
   applySavedCurve: (paletteIds: string[], curveId: string) => void
   applyCurveSet: (paletteIds: string[], setId: string) => void
   autoUpdatePaletteAction: (paletteId: string) => void
-  adjustStepForWcagTargetAction: (paletteId: string, stepLabel: number, targetRatio: number, backgroundHex: string) => void
-  insertStep: (paletteId: string, leftLabel: number | null, rightLabel: number | null) => void
-  deleteStep: (paletteId: string, stepLabel: number) => void
-  recalibratePaletteToStep: (paletteId: string, stepLabel: number) => void
+  adjustStepForWcagTargetAction: (paletteId: string, stepId: string, targetRatio: number, backgroundHex: string) => void
+  insertStep: (paletteId: string, leftStepId: string | null, rightStepId: string | null) => void
+  deleteStep: (paletteId: string, stepId: string) => void
+  recalibratePaletteToStep: (paletteId: string, stepId: string) => void
   updatePaletteLightnessRange: (paletteId: string, lRange: LightnessRange) => void
   applyPalettePreset: (paletteId: string, preset: PalettePreset) => void
   updatePaletteEnvelopeExponent: (paletteId: string, value: number) => void
   updatePaletteCurve: (paletteId: string, values: Partial<Pick<Palette, 'lightChromaFalloff' | 'darkChromaFalloff' | 'lightHueShift' | 'darkHueShift'>>) => void
   updatePaletteLightnessDistribution: (paletteId: string, value: 'linear' | 'perceptual') => void
   suggestTokenTheme: () => void
-  generateAndAddRolePalette: (role: PaletteRole) => void
+  applySemanticPaletteProposal: (proposal: SemanticPaletteProposal) => boolean
   assignToken: (tokenId: string, mode: 'light' | 'dark', ref: TokenRef | null) => void
   assignRolePalette: (role: PaletteRole, paletteId: string) => void
   clearTheme: () => void
@@ -133,29 +137,6 @@ interface ProjectStore {
   markDirty: () => void
   markSaved: (timestamp: number) => void
   saveNow: () => void
-}
-
-// Derive the most-used paletteId per role from an existing theme.
-// Used to preserve manual role assignments across Sync.
-function buildRoleOverrides(
-  theme: { groups: { tokens: { id: string; light?: { paletteId: string } | null; dark?: { paletteId: string } | null }[] }[] },
-  palettes: Palette[],
-): Partial<Record<string, string>> {
-  const roles = ['brand', 'neutral', 'danger', 'success', 'warning', 'informative', 'discovery'] as const
-  const overrides: Partial<Record<string, string>> = {}
-  for (const role of roles) {
-    const counts = new Map<string, number>()
-    for (const group of theme.groups) {
-      for (const token of group.tokens) {
-        if (!token.id.split('/').includes(role)) continue
-        if (token.light?.paletteId) counts.set(token.light.paletteId, (counts.get(token.light.paletteId) ?? 0) + 1)
-        if (token.dark?.paletteId)  counts.set(token.dark.paletteId,  (counts.get(token.dark.paletteId)  ?? 0) + 1)
-      }
-    }
-    const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
-    if (top && palettes.some((p) => p.id === top)) overrides[role] = top
-  }
-  return overrides
 }
 
 function patchLibrary(libraryProjects: Project[], updated: Project): Project[] {
@@ -191,7 +172,7 @@ function correctionsForBindings(palette: Palette, curveBindings: Palette['curveB
 
 function updatePaletteStepColor(
   palette: Palette,
-  stepLabel: number,
+  stepId: string,
   hex: string,
   project: Project,
   curveBindings: Palette['curveBindings'],
@@ -200,7 +181,7 @@ function updatePaletteStepColor(
   const activeSteps = getActiveSteps(palette)
   const baseHue = activeSteps.find((step) => step.isBase)?.oklch.h ?? h
   const edited = updateActiveSteps(palette, (steps) =>
-    steps.map((step) => step.label !== stepLabel ? step : {
+    steps.map((step) => step.id !== stepId ? step : {
       ...step,
       hex,
       locked: true,
@@ -212,18 +193,18 @@ function updatePaletteStepColor(
       },
     }),
   )
-  const editsBase = getActiveSteps(palette).some((step) => step.label === stepLabel && step.isBase)
+  const editsBase = getActiveSteps(palette).some((step) => step.id === stepId && step.isBase)
   const anchored = { ...edited, ...(editsBase ? { baseHex: hex } : {}), curveBindings, curveCorrections: correctionsForBindings(palette, curveBindings) }
   const { opts, lRange } = paletteGenOpts(anchored, project)
   return applyProjectLabels(
-    regeneratePalette(anchored, anchored.modes.light.length - 1, project.backgrounds, lRange, opts),
+    regeneratePalette(anchored, anchored.modes.light.length, project.backgrounds, lRange, opts),
     project,
   )
 }
 
 function updatePaletteCurvePoint(
   palette: Palette,
-  stepLabel: number,
+  stepId: string,
   hex: string,
   project: Project,
   curveBindings: Palette['curveBindings'],
@@ -233,9 +214,9 @@ function updatePaletteCurvePoint(
   const baseHue = getActiveSteps(palette).find((step) => step.isBase)?.oklch.h ?? parsedH
   const curveValues = requestedCurveValues ?? curveValuesFromOklch(parsedL, parsedC, parsedH, baseHue)
   const { oklch: { l, c, h } } = renderCurveValues(curveValues, baseHue)
-  const editsBase = getActiveSteps(palette).some((step) => step.label === stepLabel && step.isBase)
+  const editsBase = getActiveSteps(palette).some((step) => step.id === stepId && step.isBase)
   const edited = updateActiveSteps(palette, (steps) =>
-    steps.map((step) => step.label !== stepLabel ? step : {
+    steps.map((step) => step.id !== stepId ? step : {
       ...step,
       hex,
       locked: true,
@@ -312,6 +293,20 @@ function applyCurveVersion(project: Project, curve: SavedCurve): Project {
   return { ...project, savedCurves, palettes, updatedAt: Date.now() }
 }
 
+function applyPaletteVersion(project: Project, palette: Palette): Project {
+  return {
+    ...project,
+    palettes: project.palettes.map((candidate) => candidate.id === palette.id ? palette : candidate),
+    updatedAt: Date.now(),
+  }
+}
+
+function applyHistoryVersion(project: Project, entry: CurveEditHistoryEntry, direction: 'before' | 'after'): Project {
+  if (entry.kind === 'curve') return applyCurveVersion(project, entry[direction])
+  if (entry.kind === 'palette') return applyPaletteVersion(project, entry[direction])
+  return entry[direction]
+}
+
 function materializeBoundCurves(palette: Palette, project: Project): Palette {
   return (['lightness', 'chroma', 'hue'] as CurveType[]).reduce((current, type) => {
     const curveId = current.curveBindings?.[type]
@@ -357,15 +352,66 @@ function updateLocalCurveCorrection(
   return applyCurveAsset({ ...palette, curveCorrections }, curve, backgrounds)
 }
 
+function hasMeaningfulCorrection(points: CurveCorrectionPoint[] | undefined): boolean {
+  return points?.some((point) => Math.abs(point.value) > 0.0001) ?? false
+}
+
+function resetLocalCurveCorrectionPoint(palette: Palette, type: CurveType, stepId: string): Palette {
+  const mode = palette.activeMode
+  const step = getActiveSteps(palette).find((candidate) => candidate.id === stepId)
+  const correctionModes = palette.curveCorrections?.[type]
+  if (!step || step.isBase || !correctionModes) return palette
+  const position = curveSemanticPosition(step, mode)
+  const modePoints = correctionModes[mode]
+  if (Math.abs(sampleCurveCorrection(modePoints, position)) <= 0.0001) return palette
+
+  const points = modePoints.map((point) => ({ ...point }))
+  const point = points.find((candidate) => Math.abs(candidate.position - position) <= 0.001)
+  if (point) point.value = 0
+  else points.push({ id: crypto.randomUUID(), position, value: 0 })
+  points.sort((a, b) => a.position - b.position)
+
+  const nextModes = { ...correctionModes, [mode]: points }
+  const curveCorrections = { ...palette.curveCorrections, [type]: nextModes }
+  if (!hasMeaningfulCorrection(nextModes.light) && !hasMeaningfulCorrection(nextModes.dark)) delete curveCorrections[type]
+  return { ...palette, curveCorrections: Object.keys(curveCorrections).length > 0 ? curveCorrections : undefined }
+}
+
+function clearLocalCurveCorrections(palette: Palette, type?: CurveType): Palette {
+  if (!palette.curveCorrections) return palette
+  if (!type) return { ...palette, curveCorrections: undefined }
+  if (!palette.curveCorrections[type]) return palette
+  const curveCorrections = { ...palette.curveCorrections }
+  delete curveCorrections[type]
+  return { ...palette, curveCorrections: Object.keys(curveCorrections).length > 0 ? curveCorrections : undefined }
+}
+
 function appendCurveHistory(history: CurveEditHistoryEntry[], entry: CurveEditHistoryEntry): CurveEditHistoryEntry[] {
   return [...history, entry].slice(-50)
+}
+
+function semanticProposalError(project: Project, proposal: SemanticPaletteProposal): string | null {
+  if (proposal.sourceProjectId !== project.id || proposal.sourceUpdatedAt !== project.updatedAt) {
+    return 'The project changed after this proposal was created. Generate a fresh suggestion.'
+  }
+  if (proposal.role === 'unknown') return 'Unknown semantic roles cannot be added.'
+  if (project.palettes.length >= MAX_PALETTES) return `Maximum of ${MAX_PALETTES} palettes reached.`
+  if (!proposal.canAdd) return proposal.warnings.find((warning) => warning.severity === 'blocking')?.message ?? 'This proposal cannot be added.'
+  if (project.palettes.some((palette) => palette.id === proposal.palette.id)) return 'This proposal palette already exists.'
+  const light = proposal.palette.modes.light
+  const dark = proposal.palette.modes.dark
+  if (!dark || light.length !== project.stepCount || dark.length !== project.stepCount) {
+    return `The proposal must contain exactly ${project.stepCount} light and dark steps.`
+  }
+  const ids = [...light, ...dark].map((step) => step.id)
+  if (ids.some((id) => !id) || new Set(ids).size !== ids.length) return 'The proposal contains invalid or duplicate step identities.'
+  return null
 }
 
 export const useProjectStore = create<ProjectStore>((set, get) => ({
   libraryProjects: [],
   activeProject: null,
   isDirty: false,
-  tokenMissingRoles: [],
   lastSavedAt: null,
   corruptedCount: 0,
   pendingDeletion: null,
@@ -374,6 +420,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   curveHistoryFuture: [],
   curvePreview: null,
   curvePreviewKind: null,
+  lastDomainError: null,
 
   loadLibrary: () => {
     const ids = listProjectIds()
@@ -453,20 +500,44 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   addPalette: (palette: Palette) => {
     const { activeProject } = get()
     if (!activeProject) return
+    if (activeProject.palettes.length >= MAX_PALETTES) {
+      set({ lastDomainError: { code: 'palette-limit', message: `Maximum of ${MAX_PALETTES} palettes reached.` } })
+      toast.error(`Maximum of ${MAX_PALETTES} palettes reached.`)
+      return
+    }
     const scale = activeProject.labelScale ?? DEFAULT_LABEL_SCALE
-    const labeled = relabelPalette(palette, activeProject.lightnessRange, scale)
+    let modeReady = palette
+    if (activeProject.previewMode === 'dark' && palette.modes.dark === null) {
+      const { opts, lRange } = paletteGenOpts(palette, activeProject)
+      modeReady = generateDarkMode(palette, activeProject.backgrounds, lRange, opts)
+    }
+    const labeled = relabelPalette(
+      { ...modeReady, activeMode: activeProject.previewMode },
+      activeProject.lightnessRange,
+      scale,
+    )
     const palettes = sortPalettes([...activeProject.palettes, labeled])
     const updated = { ...activeProject, palettes, updatedAt: Date.now() }
-    set((s) => ({ activeProject: updated, isDirty: true, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
+    set((s) => ({ activeProject: updated, isDirty: true, lastDomainError: null, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
   },
 
   reorderPalettes: (orderedIds: string[]) => {
     const { activeProject } = get()
     if (!activeProject) return
+    const currentIds = activeProject.palettes.map((palette) => palette.id)
+    const valid = orderedIds.length === currentIds.length
+      && new Set(orderedIds).size === orderedIds.length
+      && orderedIds.every((id) => currentIds.includes(id))
+    if (!valid) {
+      const error = { code: 'invalid-reorder' as const, message: 'Palette reorder must contain every palette ID exactly once.' }
+      if (import.meta.env.DEV) console.error(error.message, { currentIds, orderedIds })
+      set({ lastDomainError: error })
+      return
+    }
     const map = new Map(activeProject.palettes.map((p) => [p.id, p]))
     const palettes = orderedIds.flatMap((id) => (map.has(id) ? [map.get(id)!] : []))
     const updated = { ...activeProject, palettes, updatedAt: Date.now() }
-    set((s) => ({ activeProject: updated, isDirty: true, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
+    set((s) => ({ activeProject: updated, isDirty: true, lastDomainError: null, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
   },
 
   renamePalette: (paletteId: string, name: string) => {
@@ -533,6 +604,26 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     set((s) => ({ activeProject: updated, isDirty: true, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
   },
 
+  applyStructuralPlan: (plan) => {
+    const { activeProject } = get()
+    if (!activeProject || activeProject.id !== plan.sourceProjectId || activeProject.updatedAt !== plan.sourceUpdatedAt) {
+      set({ lastDomainError: { code: 'structural-apply-failed', message: 'The project changed after this preview was created. Review the update again.' } })
+      return false
+    }
+    const updated = { ...plan.project, updatedAt: Date.now() }
+    set((state) => ({
+      activeProject: updated,
+      isDirty: true,
+      lastDomainError: null,
+      libraryProjects: patchLibrary(state.libraryProjects, updated),
+      curveHistoryPast: appendCurveHistory(state.curveHistoryPast, { kind: 'project', before: activeProject, after: updated }),
+      curveHistoryFuture: [],
+      curvePreview: null,
+      curvePreviewKind: null,
+    }))
+    return true
+  },
+
   updatePaletteStepCount: (paletteId: string, count: number) => {
     const { activeProject } = get()
     if (!activeProject) return
@@ -557,27 +648,16 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     set((s) => ({ activeProject: updated, isDirty: true, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
   },
 
-  switchPaletteMode: (paletteId: string, mode: 'light' | 'dark') => {
-    const { activeProject } = get()
-    if (!activeProject) return
-    const palettes = activeProject.palettes.map((p) => {
-      if (p.id !== paletteId) return p
-      if (mode === 'dark' && p.modes.dark === null) {
-        const { opts, lRange } = paletteGenOpts(p, activeProject)
-        return materializeBoundCurves(
-          applyProjectLabels({ ...generateDarkMode(p, activeProject.backgrounds, lRange, opts), activeMode: mode }, activeProject),
-          activeProject,
-        )
-      }
-      return { ...p, activeMode: mode }
-    })
-    const updated = { ...activeProject, palettes, updatedAt: Date.now() }
-    set((s) => ({ activeProject: updated, isDirty: true, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
+  switchPaletteMode: (_paletteId: string, mode: 'light' | 'dark') => {
+    get().switchProjectPaletteMode(mode)
   },
 
   switchProjectPaletteMode: (mode: 'light' | 'dark') => {
     const { activeProject } = get()
     if (!activeProject) return
+    const needsDarkGeneration = mode === 'dark' && activeProject.palettes.some((palette) => palette.modes.dark === null)
+    const needsModeSync = activeProject.palettes.some((palette) => palette.activeMode !== mode)
+    if (activeProject.previewMode === mode && !needsDarkGeneration && !needsModeSync) return
     const palettes = activeProject.palettes.map((p) => {
       if (mode === 'dark' && p.modes.dark === null) {
         const { opts, lRange } = paletteGenOpts(p, activeProject)
@@ -588,50 +668,50 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       }
       return { ...p, activeMode: mode }
     })
-    const updated = { ...activeProject, palettes, updatedAt: Date.now() }
+    const updated = { ...activeProject, previewMode: mode, palettes, updatedAt: Date.now() }
     set((s) => ({ activeProject: updated, isDirty: true, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
   },
 
-  lockStep: (paletteId: string, stepLabel: number) => {
+  lockStep: (paletteId: string, stepId: string) => {
     const { activeProject } = get()
     if (!activeProject) return
     const palettes = activeProject.palettes.map((p) =>
       p.id !== paletteId ? p : updateActiveSteps(p, (steps) =>
-        steps.map((s) => s.label === stepLabel ? { ...s, locked: true } : s),
+        steps.map((s) => s.id === stepId ? { ...s, locked: true } : s),
       ),
     )
     const updated = { ...activeProject, palettes, updatedAt: Date.now() }
     set((s) => ({ activeProject: updated, isDirty: true, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
   },
 
-  unlockStep: (paletteId: string, stepLabel: number) => {
+  unlockStep: (paletteId: string, stepId: string) => {
     const { activeProject } = get()
     if (!activeProject) return
     const palettes = activeProject.palettes.map((p) =>
       p.id !== paletteId ? p : updateActiveSteps(p, (steps) =>
-        steps.map((s) => s.label === stepLabel ? { ...s, locked: false } : s),
+        steps.map((s) => s.id === stepId ? { ...s, locked: false } : s),
       ),
     )
     const updated = { ...activeProject, palettes, updatedAt: Date.now() }
     set((s) => ({ activeProject: updated, isDirty: true, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
   },
 
-  updateStepHex: (paletteId: string, stepLabel: number, hex: string) => {
+  updateStepHex: (paletteId: string, stepId: string, hex: string) => {
     const { activeProject } = get()
     if (!activeProject) return
     const palettes = activeProject.palettes.map((p) => {
       if (p.id !== paletteId) return p
       const steps = getActiveSteps(p)
-      const step = steps.find((candidate) => candidate.label === stepLabel)
+      const step = steps.find((candidate) => candidate.id === stepId)
       if (!step) return p
       if (step.isBase) {
         return materializeBoundCurves(
-          updatePaletteStepColor(p, stepLabel, hex, activeProject, p.curveBindings),
+          updatePaletteStepColor(p, stepId, hex, activeProject, p.curveBindings),
           activeProject,
         )
       }
       const boundTypes = (['lightness', 'chroma', 'hue'] as CurveType[]).filter((type) => p.curveBindings?.[type])
-      if (boundTypes.length === 0) return updatePaletteStepColor(p, stepLabel, hex, activeProject, undefined)
+      if (boundTypes.length === 0) return updatePaletteStepColor(p, stepId, hex, activeProject, undefined)
       const [l, c, h] = hexToOklch(hex)
       const baseHue = steps.find((candidate) => candidate.isBase)?.oklch.h ?? h
       const targetStep = { ...step, hex, locked: true, curveValues: curveValuesFromOklch(l, c, h, baseHue), oklch: { l, c, h } }
@@ -655,13 +735,13 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     set((s) => ({ activeProject: updated, isDirty: true, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
   },
 
-  updateCurveStep: (paletteId, stepLabel, type, value) => {
+  updateCurveStep: (paletteId, stepId, type, value) => {
     const { activeProject } = get()
     if (!activeProject) return
     const palette = activeProject.palettes.find((candidate) => candidate.id === paletteId)
     if (!palette) return
     const steps = getActiveSteps(palette)
-    const stepIndex = steps.findIndex((step) => step.label === stepLabel)
+    const stepIndex = steps.findIndex((step) => step.id === stepId)
     if (stepIndex === -1) return
     const strategy = palette.curveStrategies?.[type] ?? 'free'
     const constrainedValue = constrainCurveStepValue(steps, stepIndex, type, value, strategy)
@@ -676,7 +756,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     if (steps[stepIndex]!.isBase) {
       const palettes = activeProject.palettes.map((candidate) => candidate.id === paletteId
         ? materializeBoundCurves(
-            updatePaletteStepColor(candidate, stepLabel, hex, activeProject, candidate.curveBindings),
+            updatePaletteStepColor(candidate, stepId, hex, activeProject, candidate.curveBindings),
             activeProject,
           )
         : candidate)
@@ -722,7 +802,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
             editedIntents.forEach((intent, index) => {
               if (intent[type] === steps[index]!.curveValues[type]) return
               const result = renderCurveValues(intent, baseHue)
-              edited = updatePaletteCurvePoint(edited, steps[index]!.label, result.hex, activeProject, curveBindings, intent)
+              edited = updatePaletteCurvePoint(edited, steps[index]!.id, result.hex, activeProject, curveBindings, intent)
             })
             return edited
           })()
@@ -730,6 +810,62 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     )
     const updated = { ...activeProject, palettes, updatedAt: Date.now() }
     set((state) => ({ activeProject: updated, isDirty: true, libraryProjects: patchLibrary(state.libraryProjects, updated) }))
+  },
+
+  resetCurveOverridePoint: (paletteId, stepId, type) => {
+    const { activeProject } = get()
+    if (!activeProject) return
+    const before = activeProject.palettes.find((palette) => palette.id === paletteId)
+    if (!before || !before.curveBindings?.[type]) return
+    const reset = resetLocalCurveCorrectionPoint(before, type, stepId)
+    if (reset === before) return
+    const after = materializeBoundCurves(reset, activeProject)
+    const updated = applyPaletteVersion(activeProject, after)
+    set((state) => ({
+      activeProject: updated,
+      isDirty: true,
+      libraryProjects: patchLibrary(state.libraryProjects, updated),
+      curveHistoryPast: appendCurveHistory(state.curveHistoryPast, { kind: 'palette', before, after }),
+      curveHistoryFuture: [],
+      curvePreview: null,
+      curvePreviewKind: null,
+    }))
+  },
+
+  clearCurveOverrides: (paletteId, type) => {
+    const { activeProject } = get()
+    if (!activeProject) return
+    const before = activeProject.palettes.find((palette) => palette.id === paletteId)
+    if (!before?.curveCorrections?.[type]) return
+    const after = materializeBoundCurves(clearLocalCurveCorrections(before, type), activeProject)
+    const updated = applyPaletteVersion(activeProject, after)
+    set((state) => ({
+      activeProject: updated,
+      isDirty: true,
+      libraryProjects: patchLibrary(state.libraryProjects, updated),
+      curveHistoryPast: appendCurveHistory(state.curveHistoryPast, { kind: 'palette', before, after }),
+      curveHistoryFuture: [],
+      curvePreview: null,
+      curvePreviewKind: null,
+    }))
+  },
+
+  clearAllCurveOverrides: (paletteId) => {
+    const { activeProject } = get()
+    if (!activeProject) return
+    const before = activeProject.palettes.find((palette) => palette.id === paletteId)
+    if (!before?.curveCorrections) return
+    const after = materializeBoundCurves(clearLocalCurveCorrections(before), activeProject)
+    const updated = applyPaletteVersion(activeProject, after)
+    set((state) => ({
+      activeProject: updated,
+      isDirty: true,
+      libraryProjects: patchLibrary(state.libraryProjects, updated),
+      curveHistoryPast: appendCurveHistory(state.curveHistoryPast, { kind: 'palette', before, after }),
+      curveHistoryFuture: [],
+      curvePreview: null,
+      curvePreviewKind: null,
+    }))
   },
 
   updateCurveStrategy: (paletteId, type, strategy) => {
@@ -759,7 +895,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       activeProject: updated,
       isDirty: true,
       libraryProjects: patchLibrary(state.libraryProjects, updated),
-      curveHistoryPast: appendCurveHistory(state.curveHistoryPast, { before: curve, after: updatedCurve }),
+      curveHistoryPast: appendCurveHistory(state.curveHistoryPast, { kind: 'curve', before: curve, after: updatedCurve }),
       curveHistoryFuture: [],
       curvePreview: null,
       curvePreviewKind: null,
@@ -777,7 +913,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       activeProject: updated,
       isDirty: true,
       libraryProjects: patchLibrary(state.libraryProjects, updated),
-      curveHistoryPast: appendCurveHistory(state.curveHistoryPast, { before: curve, after: updatedCurve }),
+      curveHistoryPast: appendCurveHistory(state.curveHistoryPast, { kind: 'curve', before: curve, after: updatedCurve }),
       curveHistoryFuture: [],
     }))
   },
@@ -794,7 +930,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       activeProject: updated,
       isDirty: true,
       libraryProjects: patchLibrary(state.libraryProjects, updated),
-      curveHistoryPast: appendCurveHistory(state.curveHistoryPast, { before: curve, after: updatedCurve }),
+      curveHistoryPast: appendCurveHistory(state.curveHistoryPast, { kind: 'curve', before: curve, after: updatedCurve }),
       curveHistoryFuture: [],
       curvePreview: null,
       curvePreviewKind: null,
@@ -841,7 +977,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       activeProject: updated,
       isDirty: true,
       libraryProjects: patchLibrary(state.libraryProjects, updated),
-      curveHistoryPast: appendCurveHistory(state.curveHistoryPast, { before: curve, after: curvePreview }),
+      curveHistoryPast: appendCurveHistory(state.curveHistoryPast, { kind: 'curve', before: curve, after: curvePreview }),
       curveHistoryFuture: [],
       curvePreview: null,
       curvePreviewKind: null,
@@ -854,7 +990,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     const { activeProject, curveHistoryPast } = get()
     const entry = curveHistoryPast[curveHistoryPast.length - 1]
     if (!activeProject || !entry) return
-    const updated = applyCurveVersion(activeProject, entry.before)
+    const updated = applyHistoryVersion(activeProject, entry, 'before')
     set((state) => ({
       activeProject: updated,
       isDirty: true,
@@ -870,7 +1006,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     const { activeProject, curveHistoryFuture } = get()
     const entry = curveHistoryFuture[curveHistoryFuture.length - 1]
     if (!activeProject || !entry) return
-    const updated = applyCurveVersion(activeProject, entry.after)
+    const updated = applyHistoryVersion(activeProject, entry, 'after')
     set((state) => ({
       activeProject: updated,
       isDirty: true,
@@ -987,25 +1123,30 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     set((s) => ({ activeProject: updated, isDirty: true, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
   },
 
-  adjustStepForWcagTargetAction: (paletteId: string, stepLabel: number, targetRatio: number, backgroundHex: string) => {
+  adjustStepForWcagTargetAction: (paletteId: string, stepId: string, targetRatio: number, backgroundHex: string) => {
     const { activeProject } = get()
     if (!activeProject) return
     const palette = activeProject.palettes.find((p) => p.id === paletteId)
     if (!palette) return
-    const step = getActiveSteps(palette).find((s) => s.label === stepLabel)
+    const step = getActiveSteps(palette).find((s) => s.id === stepId)
     if (!step) return
     const newHex = adjustStepForWcagTarget(step.hex, targetRatio, backgroundHex)
-    get().updateStepHex(paletteId, stepLabel, newHex)
+    get().updateStepHex(paletteId, stepId, newHex)
   },
 
-  insertStep: (paletteId: string, leftLabel: number | null, rightLabel: number | null) => {
+  insertStep: (paletteId: string, leftStepId: string | null, rightStepId: string | null) => {
     const { activeProject } = get()
     if (!activeProject) return
     const palette = activeProject.palettes.find((p) => p.id === paletteId)
     if (!palette) return
     const steps = getActiveSteps(palette)
-    const leftStep = leftLabel !== null ? (steps.find((s) => s.label === leftLabel) ?? null) : null
-    const rightStep = rightLabel !== null ? (steps.find((s) => s.label === rightLabel) ?? null) : null
+    if (steps.length >= MAX_STEPS) {
+      set({ lastDomainError: { code: 'step-limit', message: `Maximum of ${MAX_STEPS} steps reached.` } })
+      toast.error(`Maximum of ${MAX_STEPS} steps reached.`)
+      return
+    }
+    const leftStep = leftStepId !== null ? (steps.find((s) => s.id === leftStepId) ?? null) : null
+    const rightStep = rightStepId !== null ? (steps.find((s) => s.id === rightStepId) ?? null) : null
     if (!leftStep && !rightStep) return
 
     // Compute the new label position
@@ -1070,25 +1211,25 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       [...ss, newStep].sort((a, b) => a.label - b.label),
     )
     const updatedPalette = materializeBoundCurves(
-      applyProjectLabels(regeneratePalette(withStep, steps.length, activeProject.backgrounds, lRange, opts), activeProject),
+      applyProjectLabels(regeneratePalette(withStep, steps.length + 1, activeProject.backgrounds, lRange, opts), activeProject),
       activeProject,
     )
     const palettes = activeProject.palettes.map((p) => (p.id === paletteId ? updatedPalette : p))
     const updated = { ...activeProject, palettes, updatedAt: Date.now() }
-    set((s) => ({ activeProject: updated, isDirty: true, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
+    set((s) => ({ activeProject: updated, isDirty: true, lastDomainError: null, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
   },
 
-  deleteStep: (paletteId: string, stepLabel: number) => {
+  deleteStep: (paletteId: string, stepId: string) => {
     const { activeProject } = get()
     if (!activeProject) return
     const palette = activeProject.palettes.find((p) => p.id === paletteId)
     if (!palette) return
     const steps = getActiveSteps(palette)
     if (steps.length <= 2) return // enforce minimum 2 steps
-    const withoutStep = updateActiveSteps(palette, (ss) => ss.filter((s) => s.label !== stepLabel))
+    const withoutStep = updateActiveSteps(palette, (ss) => ss.filter((s) => s.id !== stepId))
     const { opts, lRange } = paletteGenOpts(withoutStep, activeProject)
     const updatedPalette = materializeBoundCurves(
-      applyProjectLabels(regeneratePalette(withoutStep, steps.length - 2, activeProject.backgrounds, lRange, opts), activeProject),
+      applyProjectLabels(regeneratePalette(withoutStep, steps.length - 1, activeProject.backgrounds, lRange, opts), activeProject),
       activeProject,
     )
     const palettes = activeProject.palettes.map((p) => (p.id === paletteId ? updatedPalette : p))
@@ -1096,19 +1237,19 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     set((s) => ({ activeProject: updated, isDirty: true, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
   },
 
-  recalibratePaletteToStep: (paletteId: string, stepLabel: number) => {
+  recalibratePaletteToStep: (paletteId: string, stepId: string) => {
     const { activeProject } = get()
     if (!activeProject) return
     const palette = activeProject.palettes.find((p) => p.id === paletteId)
     if (!palette) return
-    const step = getActiveSteps(palette).find((s) => s.label === stepLabel)
+    const step = getActiveSteps(palette).find((s) => s.id === stepId)
     if (!step) return
 
     const newBaseHex = step.hex
     const [cL, cC, cH] = hexToOklch(newBaseHex)
 
     const { backgrounds } = activeProject
-    const stepCount = palette.modes.light.length - 1
+    const stepCount = palette.modes.light.length
     const { opts, lRange } = paletteGenOpts(palette, activeProject)
 
     const err = validateBasePosition(newBaseHex, stepCount, lRange, opts, palette.activeMode)
@@ -1142,7 +1283,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     const palette = activeProject.palettes.find((p) => p.id === paletteId)
     if (!palette) return
     const manualPalette: Palette = { ...detachCurveTypes(palette, ['lightness']), preset: 'manual', lightnessRange: lRange }
-    const stepCount = manualPalette.modes.light.length - 1
+    const stepCount = manualPalette.modes.light.length
     const { opts } = paletteGenOpts(manualPalette, activeProject)
     const updatedPalette = materializeBoundCurves(
       applyProjectLabels(regeneratePalette(manualPalette, stepCount, activeProject.backgrounds, lRange, opts), activeProject),
@@ -1174,7 +1315,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       lightnessDistribution: recipe?.lightnessDistribution ?? current.opts.lightnessDistribution,
     }
     const updatedPalette = preset === 'manual' ? configuredPalette : clearPaletteAnchors(configuredPalette)
-    const stepCount = updatedPalette.modes.light.length - 1
+    const stepCount = updatedPalette.modes.light.length
     const { opts, lRange } = paletteGenOpts(updatedPalette, activeProject)
     const final = applyProjectLabels(regeneratePalette(updatedPalette, stepCount, activeProject.backgrounds, lRange, opts), activeProject)
     const palettes = activeProject.palettes.map((p) => (p.id === paletteId ? final : p))
@@ -1188,7 +1329,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     const palette = activeProject.palettes.find((p) => p.id === paletteId)
     if (!palette) return
     const manualPalette: Palette = { ...detachCurveTypes(palette, ['chroma']), preset: 'manual', envelopeExponent: value }
-    const stepCount = manualPalette.modes.light.length - 1
+    const stepCount = manualPalette.modes.light.length
     const { opts, lRange } = paletteGenOpts(manualPalette, activeProject)
     const final = materializeBoundCurves(
       applyProjectLabels(regeneratePalette(manualPalette, stepCount, activeProject.backgrounds, lRange, opts), activeProject),
@@ -1221,7 +1362,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       darkHueShift: current.opts.darkHueShift,
       ...values,
     }
-    const stepCount = manualPalette.modes.light.length - 1
+    const stepCount = manualPalette.modes.light.length
     const { opts, lRange } = paletteGenOpts(manualPalette, activeProject)
     const final = materializeBoundCurves(
       applyProjectLabels(regeneratePalette(manualPalette, stepCount, activeProject.backgrounds, lRange, opts), activeProject),
@@ -1238,7 +1379,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     const palette = activeProject.palettes.find((p) => p.id === paletteId)
     if (!palette) return
     const manualPalette: Palette = { ...detachCurveTypes(palette, ['lightness']), preset: 'manual', lightnessDistribution: value }
-    const stepCount = manualPalette.modes.light.length - 1
+    const stepCount = manualPalette.modes.light.length
     const { opts, lRange } = paletteGenOpts(manualPalette, activeProject)
     const final = materializeBoundCurves(
       applyProjectLabels(regeneratePalette(manualPalette, stepCount, activeProject.backgrounds, lRange, opts), activeProject),
@@ -1256,51 +1397,50 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     const overrides = activeProject.theme
       ? buildRoleOverrides(activeProject.theme, activeProject.palettes)
       : {}
-    const { theme, missingRoles } = suggestTheme(activeProject.palettes, overrides)
+    const { theme: suggested } = suggestTheme(activeProject.palettes, overrides)
+    const theme = preserveManualTokenOverrides(suggested, activeProject.theme)
+    theme.roleOverrides = overrides
     const updated = { ...activeProject, theme, updatedAt: Date.now() }
-    set((s) => ({ activeProject: updated, isDirty: true, tokenMissingRoles: missingRoles, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
+    set((s) => ({ activeProject: updated, isDirty: true, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
   },
 
-  generateAndAddRolePalette: (role: PaletteRole) => {
+  applySemanticPaletteProposal: (proposal) => {
     const { activeProject } = get()
-    if (!activeProject) return
-
-    const brandHue = getBrandHueFromPalettes(activeProject.palettes)
-    const targetHue = getTargetHueForRole(role, brandHue)
-    const opts = projectGenOpts(activeProject)
-
-    const hex = generateDiverseColor({
-      existingHexes: activeProject.palettes.map((palette) => palette.baseHex),
-      stepCount: activeProject.stepCount,
-      lightnessRange: activeProject.lightnessRange,
-      genOpts: opts,
-      mode: 'light',
-      targetHue,
-      hueRadius: 12,
-    })
-
-    if (!hex) {
-      toast.error(`Could not generate a valid ${role} palette. Try adjusting project lightness settings.`)
-      return
+    if (!activeProject) return false
+    const validationError = semanticProposalError(activeProject, proposal)
+    if (validationError) {
+      set({ lastDomainError: { code: activeProject.palettes.length >= MAX_PALETTES || proposal.warnings.some((warning) => warning.code === 'palette-limit') ? 'palette-limit' : 'semantic-apply-failed', message: validationError } })
+      toast.error(validationError)
+      return false
     }
 
-    const name = role.charAt(0).toUpperCase() + role.slice(1)
-    const rawPalette = generatePalette(
-      hex,
-      activeProject.stepCount,
-      activeProject.backgrounds,
-      activeProject.palettes,
-      activeProject.lightnessRange,
-      projectGenOpts(activeProject),
-    )
-    const namedPalette = { ...rawPalette, name }
-    const scale = activeProject.labelScale ?? DEFAULT_LABEL_SCALE
-    const labeled = relabelPalette(namedPalette, activeProject.lightnessRange, scale)
-    const palettes = sortPalettes([...activeProject.palettes, labeled])
-    const { theme, missingRoles } = suggestTheme(palettes)
-    const updated = { ...activeProject, palettes, theme, updatedAt: Date.now() }
-    set((s) => ({ activeProject: updated, isDirty: true, tokenMissingRoles: missingRoles, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
-    toast.success(`Generated "${name}" palette and synced tokens.`)
+    try {
+      const palette = { ...proposal.palette, name: proposal.roleLabel, activeMode: activeProject.previewMode }
+      const palettes = sortPalettes([...activeProject.palettes, palette])
+      const overrides = { ...buildRoleOverrides(activeProject.theme, palettes), [proposal.role]: palette.id }
+      const { theme: suggested } = suggestTheme(palettes, overrides)
+      const theme = preserveManualTokenOverrides(suggested, activeProject.theme)
+      theme.roleOverrides = overrides
+      const updated: Project = { ...activeProject, palettes, theme, updatedAt: Date.now() }
+
+      set((state) => ({
+        activeProject: updated,
+        isDirty: true,
+        lastDomainError: null,
+        libraryProjects: patchLibrary(state.libraryProjects, updated),
+        curveHistoryPast: appendCurveHistory(state.curveHistoryPast, { kind: 'project', before: activeProject, after: updated }),
+        curveHistoryFuture: [],
+      }))
+      toast.success(`${proposal.roleLabel} palette added and ${proposal.affectedTokenIds.length} tokens synced.`, {
+        action: { label: 'Undo', onClick: () => get().undoCurveEdit() },
+      })
+      return true
+    } catch {
+      const message = 'Could not add and sync this semantic palette. The project was not changed.'
+      set({ lastDomainError: { code: 'semantic-apply-failed', message } })
+      toast.error(message)
+      return false
+    }
   },
 
   assignToken: (tokenId: string, mode: 'light' | 'dark', ref: TokenRef | null) => {
@@ -1311,7 +1451,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     const groups = theme.groups.map((g) => ({
       ...g,
       tokens: g.tokens.map((t) =>
-        t.id === tokenId ? { ...t, [mode]: ref } : t,
+        t.id === tokenId ? { ...t, [mode]: ref ? { ...ref, source: 'manual' as const } : ref } : t,
       ),
     }))
     const updated = { ...activeProject, theme: { ...theme, groups }, updatedAt: Date.now() }
@@ -1327,7 +1467,8 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       ...buildRoleOverrides(activeProject.theme, activeProject.palettes),
       [role]: paletteId,
     }
-    const { theme: suggested, missingRoles } = suggestTheme(activeProject.palettes, overrides)
+    const { theme: suggestedTheme } = suggestTheme(activeProject.palettes, overrides)
+    const suggested = preserveManualTokenOverrides(suggestedTheme, activeProject.theme)
     // Apply suggested tokens for this role; leave all other tokens untouched.
     const suggestedMap = new Map(
       suggested.groups.flatMap((g) => g.tokens).map((t) => [t.id, t]),
@@ -1339,8 +1480,8 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
         return suggestedMap.get(t.id) ?? t
       }),
     }))
-    const updated = { ...activeProject, theme: { ...activeProject.theme, groups }, updatedAt: Date.now() }
-    set((s) => ({ activeProject: updated, isDirty: true, tokenMissingRoles: missingRoles, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
+    const updated = { ...activeProject, theme: { ...activeProject.theme, roleOverrides: overrides, groups }, updatedAt: Date.now() }
+    set((s) => ({ activeProject: updated, isDirty: true, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
   },
 
   clearTheme: () => {
@@ -1367,7 +1508,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       const manual = { ...materializeManualPalette(palette, activeProject), lightnessRange: lRange }
       const { opts } = paletteGenOpts(manual, activeProject)
       return materializeBoundCurves(
-        applyProjectLabels(regeneratePalette(manual, manual.modes.light.length - 1, activeProject.backgrounds, lRange, opts), activeProject),
+        applyProjectLabels(regeneratePalette(manual, manual.modes.light.length, activeProject.backgrounds, lRange, opts), activeProject),
         activeProject,
       )
     })

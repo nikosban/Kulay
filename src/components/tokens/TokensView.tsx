@@ -2,13 +2,11 @@ import { useProjectStore } from '../../store/useProjectStore'
 import { resolveTheme } from '../../lib/tokenResolve'
 import { TokenPreview } from './TokenPreview'
 import { ComponentDetail, COMPONENT_GROUPS, type ComponentType } from './ComponentDetail'
-import { useTheme } from '../../contexts/ThemeContext'
 
 export function TokensView({ selected }: { selected: ComponentType | null }) {
   const palettes = useProjectStore((s) => s.activeProject?.palettes ?? [])
   const theme    = useProjectStore((s) => s.activeProject?.theme ?? null)
-  const { isDark } = useTheme()
-  const mode = isDark ? 'dark' : 'light'
+  const mode = useProjectStore((s) => s.activeProject?.previewMode ?? 'light')
 
   const resolved = theme ? resolveTheme(theme, palettes, mode) : {}
 

@@ -160,7 +160,7 @@ describe('saved curves', () => {
     const hue = captureCurve(palette, 'hue', 'Hue', 1)
     const curveIds = { lightness: lightness.id, chroma: chroma.id, hue: hue.id }
     const project: Project = {
-      id: 'project', name: 'Project', stepCount: 10, backgrounds,
+      id: 'project', name: 'Project', previewMode: 'light', stepCount: 10, backgrounds,
       lightnessRange: { lightest: 0.97, darkest: 0.12 },
       palettes: [{
         ...palette,

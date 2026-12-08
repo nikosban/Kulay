@@ -73,6 +73,7 @@ export interface Project {
   id: string
   curveDataVersion?: 2
   name: string
+  previewMode: 'light' | 'dark'
   stepCount: number
   backgrounds: {
     light: string

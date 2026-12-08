@@ -47,13 +47,13 @@ function stepNearest(palette: Palette, targetL: number, mode: 'light' | 'dark'):
     const diff = Math.abs(l - targetL)
     if (diff < bestDiff) { bestDiff = diff; best = s }
   }
-  return { paletteId: palette.id, stepId: best.id, stepLabel: best.label }
+  return { paletteId: palette.id, stepId: best.id, stepLabel: best.label, source: 'generated' }
 }
 
 function stepHex(palette: Palette, targetL: number, mode: 'light' | 'dark'): string {
   const steps = getModeSteps(palette, mode)
   const r = stepNearest(palette, targetL, mode)
-  return steps.find((s) => s.label === r.stepLabel)?.hex ?? '#888888'
+  return steps.find((s) => s.id === r.stepId)?.hex ?? '#888888'
 }
 
 // Pick step closest to targetL that achieves minContrast against bgHex.
@@ -67,7 +67,7 @@ function stepContrast(
 ): TokenRef {
   const steps = getModeSteps(palette, mode)
   const nearest = stepNearest(palette, targetL, mode)
-  const nearestHex = steps.find((s) => s.label === nearest.stepLabel)!.hex
+  const nearestHex = steps.find((s) => s.id === nearest.stepId)!.hex
   if (contrastRatio(nearestHex, bgHex) >= minContrast) return nearest
 
   const sorted = [...steps].sort((a, b) => {
@@ -81,9 +81,9 @@ function stepContrast(
   for (const step of sorted) {
     const ratio = contrastRatio(step.hex, bgHex)
     if (ratio > bestRatio) { bestRatio = ratio; bestStep = step }
-    if (ratio >= minContrast) return { paletteId: palette.id, stepId: step.id, stepLabel: step.label }
+    if (ratio >= minContrast) return { paletteId: palette.id, stepId: step.id, stepLabel: step.label, source: 'generated' }
   }
-  return { paletteId: palette.id, stepId: bestStep.id, stepLabel: bestStep.label }
+  return { paletteId: palette.id, stepId: bestStep.id, stepLabel: bestStep.label, source: 'generated' }
 }
 
 function ref(p: Palette | null, l: number, mode: 'light' | 'dark'): TokenRef | null {
@@ -96,8 +96,8 @@ function onSurface(neutral: Palette, bgHex: string, mode: 'light' | 'dark'): Tok
   const lightest = steps[0]!
   const darkest  = steps[steps.length - 1]!
   return contrastRatio(lightest.hex, bgHex) >= contrastRatio(darkest.hex, bgHex)
-    ? { paletteId: neutral.id, stepId: lightest.id, stepLabel: lightest.label }
-    : { paletteId: neutral.id, stepId: darkest.id, stepLabel: darkest.label }
+    ? { paletteId: neutral.id, stepId: lightest.id, stepLabel: lightest.label, source: 'generated' }
+    : { paletteId: neutral.id, stepId: darkest.id, stepLabel: darkest.label, source: 'generated' }
 }
 
 // ── Role hue targets ─────────────────────────────────────────────────────────
@@ -130,6 +130,46 @@ export function getBrandHueFromPalettes(palettes: Palette[]): number | null {
 // Returns missing roles so the editor can flag them
 export type SuggestResult = { theme: Theme; missingRoles: PaletteRole[] }
 
+const OPTIONAL_ROLES: PaletteRole[] = ['discovery', 'danger', 'success', 'warning', 'informative']
+
+export function buildRoleOverrides(
+  theme: Theme | undefined,
+  palettes: Palette[],
+): Partial<Record<PaletteRole, string>> {
+  if (!theme) return {}
+  const paletteIds = new Set(palettes.map((palette) => palette.id))
+  const overrides: Partial<Record<PaletteRole, string>> = {}
+  for (const [role, paletteId] of Object.entries(theme.roleOverrides ?? {})) {
+    if (paletteId && paletteIds.has(paletteId)) overrides[role as PaletteRole] = paletteId
+  }
+  return overrides
+}
+
+export function deriveMissingRoles(palettes: Palette[], theme?: Theme): PaletteRole[] {
+  if (palettes.length === 0) return [...OPTIONAL_ROLES]
+  return suggestTheme(palettes, buildRoleOverrides(theme, palettes)).missingRoles
+}
+
+export function preserveManualTokenOverrides(suggested: Theme, current?: Theme): Theme {
+  if (!current) return suggested
+  const currentTokens = new Map(current.groups.flatMap((group) => group.tokens).map((token) => [token.id, token]))
+  return {
+    ...suggested,
+    roleOverrides: current.roleOverrides,
+    groups: suggested.groups.map((group) => ({
+      ...group,
+      tokens: group.tokens.map((token) => {
+        const previous = currentTokens.get(token.id)
+        return {
+          ...token,
+          light: previous?.light?.source === 'manual' ? previous.light : token.light,
+          dark: previous?.dark?.source === 'manual' ? previous.dark : token.dark,
+        }
+      }),
+    })),
+  }
+}
+
 function findDiscovery(
   classified: { palette: Palette; role: PaletteRole; hue: number; chroma: number }[],
   brandHue: number,
@@ -155,7 +195,7 @@ export function suggestTheme(
       tokens: g.tokens.map((t) => ({ ...t })),
     })),
   }
-  if (palettes.length === 0) return { theme: emptyTheme, missingRoles: [] }
+  if (palettes.length === 0) return { theme: emptyTheme, missingRoles: [...OPTIONAL_ROLES] }
 
   const classified = palettes.map((p) => ({ palette: p, ...classifyPalette(p) }))
 

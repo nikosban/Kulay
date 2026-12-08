@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import type { CurveType, Palette } from '../../types/project'
 import { useProjectStore } from '../../store/useProjectStore'
+import { curveOverrideCount, linkedPalettesForCurve, paletteOverrideCount } from '../../lib/projectSelectors'
 
 const TYPES: Array<{ value: CurveType; label: string }> = [
   { value: 'lightness', label: 'Lightness' },
@@ -33,6 +34,7 @@ export function CurveLibrary({
   const applyCurveSet = useProjectStore((state) => state.applyCurveSet)
   const [composer, setComposer] = useState<'curve' | 'set' | null>(null)
   const [applyTarget, setApplyTarget] = useState<ApplyTarget | null>(null)
+  const [replacementTargets, setReplacementTargets] = useState<string[]>([])
   const [selectedPaletteIds, setSelectedPaletteIds] = useState<string[]>([])
   const [curveType, setCurveType] = useState<CurveType>('lightness')
   const [name, setName] = useState('')
@@ -53,21 +55,44 @@ export function CurveLibrary({
     setComposer(null)
     setApplyTarget(next)
     setSelectedPaletteIds([palette.id])
+    setReplacementTargets([])
   }
 
   function togglePalette(paletteId: string) {
+    setReplacementTargets([])
     setSelectedPaletteIds((current) => current.includes(paletteId)
       ? current.filter((id) => id !== paletteId)
       : [...current, paletteId])
   }
 
-  function commitApply() {
+  function commitApply(forceReplace = false) {
     if (!applyTarget || selectedPaletteIds.length === 0) return
+    if (!forceReplace) {
+      const targetSet = new Set(selectedPaletteIds)
+      const replacements = palettes.filter((candidate) => {
+        if (!targetSet.has(candidate.id)) return false
+        if (applyTarget.kind === 'curve') {
+          const curve = savedCurves.find((item) => item.id === applyTarget.id)
+          const current = curve ? candidate.curveBindings?.[curve.type] : undefined
+          return Boolean(current && current !== applyTarget.id)
+        }
+        const curveSet = curveSets.find((item) => item.id === applyTarget.id)
+        return Boolean(curveSet && TYPES.some((type) => {
+          const current = candidate.curveBindings?.[type.value]
+          return current && current !== curveSet.curveIds[type.value]
+        }))
+      }).map((candidate) => candidate.name)
+      if (replacements.length > 0) {
+        setReplacementTargets(replacements)
+        return
+      }
+    }
     if (applyTarget.kind === 'curve') applySavedCurve(selectedPaletteIds, applyTarget.id)
     else applyCurveSet(selectedPaletteIds, applyTarget.id)
     const count = selectedPaletteIds.length
     toast.success(`${applyTarget.name} applied and linked to ${count} ${count === 1 ? 'color' : 'colors'}.`)
     setApplyTarget(null)
+    setReplacementTargets([])
   }
 
   function commitSave() {
@@ -179,7 +204,7 @@ export function CurveLibrary({
           <div className="flex items-center justify-end gap-1.5">
             <button
               type="button"
-              onClick={() => setApplyTarget(null)}
+              onClick={() => { setApplyTarget(null); setReplacementTargets([]) }}
               className="h-7 px-2 text-[10px] text-fg-muted hover:text-fg-base dark:text-fg-muted-dark dark:hover:text-fg-base-dark"
             >
               Cancel
@@ -187,12 +212,24 @@ export function CurveLibrary({
             <button
               type="button"
               disabled={selectedPaletteIds.length === 0}
-              onClick={commitApply}
+              onClick={() => commitApply()}
               className="h-7 rounded-md bg-surface-neutral-strong-rest px-2.5 text-[10px] font-medium text-fg-inverted disabled:opacity-30 dark:bg-surface-neutral-strong-rest-dark dark:text-fg-inverted-dark"
             >
               Apply to {selectedPaletteIds.length}
             </button>
           </div>
+          {replacementTargets.length > 0 && (
+            <div role="alert" className="rounded-md border border-bd-strong bg-surface-neutral-subtle-rest p-2 dark:border-bd-strong-dark dark:bg-surface-neutral-subtle-rest-dark">
+              <p className="text-[10px] font-medium text-fg-base dark:text-fg-base-dark">Replace shared curve?</p>
+              <p className="mt-1 text-[9px] leading-relaxed text-fg-muted dark:text-fg-muted-dark">
+                {replacementTargets.join(', ')} {replacementTargets.length === 1 ? 'has' : 'have'} an existing curve relationship that will be replaced.
+              </p>
+              <div className="mt-2 flex justify-end gap-1.5">
+                <button type="button" onClick={() => setReplacementTargets([])} className="h-7 px-2 text-[10px] text-fg-muted dark:text-fg-muted-dark">Cancel</button>
+                <button type="button" onClick={() => commitApply(true)} className="h-7 rounded-md bg-surface-neutral-strong-rest px-2.5 text-[10px] font-medium text-fg-inverted dark:bg-surface-neutral-strong-rest-dark dark:text-fg-inverted-dark">Replace</button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -203,14 +240,20 @@ export function CurveLibrary({
               <span className="text-[9px] uppercase tracking-wide text-fg-placeholder dark:text-fg-placeholder-dark">Curve sets</span>
               {curveSets.map((curveSet) => {
                 const linked = TYPES.every((type) => palette.curveBindings?.[type.value] === curveSet.curveIds[type.value])
+                const linkedPalettes = palettes.filter((candidate) => TYPES.every((type) => candidate.curveBindings?.[type.value] === curveSet.curveIds[type.value]))
+                const overrideCount = linkedPalettes.reduce((total, candidate) => total + paletteOverrideCount(candidate), 0)
                 return (
                   <div key={curveSet.id} className="rounded-md border border-bd-base dark:border-bd-base-dark overflow-hidden">
                     <div className="flex min-h-8 items-center gap-2 px-2">
                       <span className="min-w-0 flex-1 truncate text-[11px] text-fg-subtle dark:text-fg-subtle-dark">{curveSet.name}</span>
-                      {linked && <span className="text-[9px] text-fg-placeholder dark:text-fg-placeholder-dark">Linked</span>}
+                      {linkedPalettes.length > 1 && <span className="rounded bg-surface-neutral-subtle-active px-1.5 py-0.5 text-[8px] font-medium text-fg-muted dark:bg-surface-neutral-subtle-active-dark dark:text-fg-muted-dark">Shared</span>}
+                      {linkedPalettes.length > 0 && <span className="text-[9px] text-fg-placeholder dark:text-fg-placeholder-dark">Linked {linkedPalettes.length}</span>}
+                      {overrideCount > 0 && <span className="text-[9px] text-fg-placeholder dark:text-fg-placeholder-dark">{overrideCount} overrides</span>}
+                      {linked && <span className="sr-only">Linked to current palette</span>}
                       <button
                         type="button"
                         onClick={() => openApply({ kind: 'set', id: curveSet.id, name: curveSet.name })}
+                        aria-label={`Apply ${curveSet.name}`}
                         className="px-1 py-1 text-[10px] text-fg-muted dark:text-fg-muted-dark hover:text-fg-base dark:hover:text-fg-base-dark"
                       >
                         Apply
@@ -245,6 +288,8 @@ export function CurveLibrary({
               <span className="text-[9px] uppercase tracking-wide text-fg-placeholder dark:text-fg-placeholder-dark">{type.label}</span>
               {curvesByType[type.value].map((curve) => {
                   const linked = palette.curveBindings?.[curve.type] === curve.id
+                  const linkedPalettes = linkedPalettesForCurve(palettes, curve)
+                  const overrideCount = curveOverrideCount(palettes, curve)
                   return (
                     <div key={curve.id} className="flex items-center gap-2 min-h-7">
                       <button
@@ -257,10 +302,14 @@ export function CurveLibrary({
                       >
                         {curve.name}
                       </button>
-                      {linked && <span className="text-[9px] text-fg-placeholder dark:text-fg-placeholder-dark">Linked</span>}
+                      {linkedPalettes.length > 1 && <span className="rounded bg-surface-neutral-subtle-active px-1.5 py-0.5 text-[8px] font-medium text-fg-muted dark:bg-surface-neutral-subtle-active-dark dark:text-fg-muted-dark">Shared</span>}
+                      {linkedPalettes.length > 0 && <span className="text-[9px] text-fg-placeholder dark:text-fg-placeholder-dark">Linked {linkedPalettes.length}</span>}
+                      {overrideCount > 0 && <span className="text-[9px] text-fg-placeholder dark:text-fg-placeholder-dark">{overrideCount} overrides</span>}
+                      {linked && <span className="sr-only">Linked to current palette</span>}
                       <button
                         type="button"
                         onClick={() => openApply({ kind: 'curve', id: curve.id, name: curve.name })}
+                        aria-label={`Apply ${curve.name}`}
                         className="px-2 py-1 text-[10px] text-fg-muted dark:text-fg-muted-dark hover:text-fg-base dark:hover:text-fg-base-dark"
                       >
                         Apply

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { IconPlus, IconTrash, IconGripVertical } from '@tabler/icons-react'
 import {
@@ -17,13 +17,13 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useProjectStore } from '../../store/useProjectStore'
-import { useTheme } from '../../contexts/ThemeContext'
 import type { Palette } from '../../types/project'
 import { getActiveSteps } from '../../types/project'
 import { generatePaletteForMode, validateBasePosition, type GenOpts } from '../../lib/generatePalette'
 import { generateDiverseColor } from '../../lib/randomColor'
 import { sanitizeHex } from '../../lib/hexInput'
 import { TokenEditor } from '../tokens/TokenEditor'
+import { deriveMissingRoles } from '../../lib/tokenSuggest'
 import { CurveLibrary } from './CurveLibrary'
 import { applySavedCurve as applyCurvePreview } from '../../lib/savedCurves'
 
@@ -32,11 +32,13 @@ const PALETTE_LIMIT = 10
 function SortablePaletteRow({
   palette,
   isSelected,
+  isAffected,
   onSelect,
   onDelete,
 }: {
   palette: Palette
   isSelected: boolean
+  isAffected: boolean
   onSelect: () => void
   onDelete: (e: React.MouseEvent) => void
 }) {
@@ -50,8 +52,11 @@ function SortablePaletteRow({
       onClick={onSelect}
       role="button"
       tabIndex={0}
+      aria-label={isAffected ? `${palette.name}, affected by shared curve edit` : palette.name}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect() }}
-      className={`group flex items-center gap-1 px-2 py-2 cursor-pointer transition-colors ${
+      className={`group flex items-center gap-1 px-2 py-2 cursor-pointer transition-colors ${isAffected
+        ? 'ring-2 ring-inset ring-bd-strong dark:ring-bd-strong-dark'
+        : ''} ${
         isSelected
           ? 'bg-surface-neutral-subtle-active dark:bg-surface-neutral-subtle-active-dark/80'
           : 'hover:bg-surface-neutral-subtle-active/60 dark:hover:bg-surface-neutral-subtle-active-dark/40'
@@ -111,7 +116,6 @@ interface Props {
 }
 
 export function ProjectSidebar({ onBack, activeTab, onTabChange, selectedPaletteId, onSelectPalette, selectedCurveId, onSelectCurve }: Props) {
-  const { isDark } = useTheme()
   const activeProject = useProjectStore((s) => s.activeProject)
   const addPalette = useProjectStore((s) => s.addPalette)
   const reorderPalettes = useProjectStore((s) => s.reorderPalettes)
@@ -120,12 +124,16 @@ export function ProjectSidebar({ onBack, activeTab, onTabChange, selectedPalette
   const projectName = useProjectStore((s) => s.activeProject?.name ?? '')
   const updateProjectName = useProjectStore((s) => s.updateProjectName)
   const theme = useProjectStore((s) => s.activeProject?.theme ?? null)
-  const missingRoles = useProjectStore((s) => s.tokenMissingRoles)
+  const missingRoles = useMemo(
+    () => deriveMissingRoles(activeProject?.palettes ?? [], activeProject?.theme),
+    [activeProject?.palettes, activeProject?.theme],
+  )
   const suggestTokenTheme = useProjectStore((s) => s.suggestTokenTheme)
   const assignToken = useProjectStore((s) => s.assignToken)
   const assignRolePalette = useProjectStore((s) => s.assignRolePalette)
-  const generateAndAddRolePalette = useProjectStore((s) => s.generateAndAddRolePalette)
+  const applySemanticPaletteProposal = useProjectStore((s) => s.applySemanticPaletteProposal)
   const curvePreview = useProjectStore((s) => s.curvePreview)
+  const curvePreviewKind = useProjectStore((s) => s.curvePreviewKind)
 
   const [sidebarWidth, setSidebarWidth] = useState(240)
   const isResizing = useRef(false)
@@ -185,7 +193,7 @@ export function ProjectSidebar({ onBack, activeTab, onTabChange, selectedPalette
       envelopeExponent: activeProject!.envelopeExponent,
       lightnessDistribution: activeProject!.lightnessDistribution,
     }
-    const mode = isDark ? 'dark' : 'light'
+    const mode = activeProject!.previewMode
     const err = validateBasePosition(result.hex, activeProject!.stepCount, activeProject!.lightnessRange, opts, mode)
     if (err === 'too-light') { toast.error('Color is too light for this scale.'); return }
     if (err === 'too-dark')  { toast.error('Color is too dark for this scale.'); return }
@@ -215,7 +223,7 @@ export function ProjectSidebar({ onBack, activeTab, onTabChange, selectedPalette
       stepCount: activeProject!.stepCount,
       lightnessRange: activeProject!.lightnessRange,
       genOpts: opts,
-      mode: isDark ? 'dark' : 'light',
+      mode: activeProject!.previewMode,
     })
     if (!hex) { toast.error('Could not generate a valid random color. Try again.'); return }
     commitAdd(hex)
@@ -356,6 +364,7 @@ export function ProjectSidebar({ onBack, activeTab, onTabChange, selectedPalette
                   key={palette.id}
                   palette={palette}
                   isSelected={palette.id === selectedPaletteId}
+                  isAffected={curvePreviewKind === 'drag' && palette.curveBindings?.[curvePreview?.type ?? 'lightness'] === curvePreview?.id}
                   onSelect={() => onSelectPalette(palette.id)}
                   onDelete={(e) => handleDelete(e, palette.id, palette.name)}
                 />
@@ -431,13 +440,14 @@ export function ProjectSidebar({ onBack, activeTab, onTabChange, selectedPalette
       {/* ── Tokens tab ── */}
       {activeTab === 'tokens' && (
         <TokenEditor
+          project={activeProject}
           theme={theme}
           palettes={palettes}
           missingRoles={missingRoles}
           onSuggest={suggestTokenTheme}
           onAssign={(tokenId, mode, ref) => assignToken(tokenId, mode, ref)}
           onAssignRole={(role, paletteId) => assignRolePalette(role, paletteId)}
-          onGenerateRole={(role) => generateAndAddRolePalette(role)}
+          onApplyProposal={applySemanticPaletteProposal}
         />
       )}
 

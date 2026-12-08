@@ -2,6 +2,7 @@ export interface TokenRef {
   paletteId: string
   stepId?: string
   stepLabel: number
+  source?: 'generated' | 'manual'
 }
 
 export interface ThemeToken {
@@ -21,6 +22,7 @@ export interface TokenGroup {
 
 export interface Theme {
   groups: TokenGroup[]
+  roleOverrides?: Partial<Record<'brand' | 'neutral' | 'danger' | 'success' | 'warning' | 'informative' | 'discovery', string>>
 }
 
 function tok(id: string, description: string): ThemeToken {
