@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useFocusTrap } from '../../hooks/useFocusTrap'
 import type { Palette } from '../../types/project'
-import { DEFAULT_LIGHTNESS_RANGE, DEFAULT_LABEL_SCALE } from '../../types/project'
-import { generatePalette, relabelPalette } from '../../lib/generatePalette'
+import { DEFAULT_LIGHTNESS_RANGE } from '../../types/project'
+import { generatePalette } from '../../lib/generatePalette'
 import { parseColorInput } from '../../lib/colorInput'
 import { hexToOklch, clampToGamut, oklchToHex } from '../../lib/color'
 import { IconX, IconPlus, IconTrash, IconArrowLeft, IconCheck } from '@tabler/icons-react'
@@ -67,8 +67,7 @@ const STARTER_HEXES: string[] = STARTER_SEEDS.map((s) => {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function makePalette(hex: string, existingPalettes: Palette[]): Palette {
-  const p = generatePalette(hex, STEP_COUNT, DEFAULT_BG, existingPalettes, DEFAULT_LIGHTNESS_RANGE)
-  return relabelPalette(p, DEFAULT_LIGHTNESS_RANGE, DEFAULT_LABEL_SCALE)
+  return generatePalette(hex, STEP_COUNT, DEFAULT_BG, existingPalettes, DEFAULT_LIGHTNESS_RANGE)
 }
 
 function shiftHue(hex: string, shiftDeg: number): string {

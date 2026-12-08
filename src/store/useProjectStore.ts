@@ -3,11 +3,11 @@ import { toast } from 'sonner'
 import type { Project, Palette, PaletteStep, LightnessRange, LabelScale, PalettePreset, CurveShapePreset, CurveType, CurveSetDefinition, SavedCurve, CurveCorrectionPoint, CurveConstraintStrategy, CurveValues } from '../types/project'
 import type { TokenRef } from '../types/tokens'
 import { buildRoleOverrides, preserveManualTokenOverrides, suggestTheme, type PaletteRole } from '../lib/tokenSuggest'
-import { DEFAULT_LABEL_SCALE, PALETTE_PRESETS, getActiveSteps } from '../types/project'
+import { DEFAULT_LABEL_SCALE, PALETTE_PRESETS, getActiveSteps, isValidCustomLabelScale } from '../types/project'
 import { createProject } from '../lib/projectFactory'
 import { saveProject, loadProject, deleteProject, listProjectIds, CorruptedProjectError } from '../lib/storage'
 import { sortPalettes } from '../lib/paletteSort'
-import { recalcContrast, regeneratePalette, autoUpdatePalette, generateDarkMode, generateModeSteps, normalizeTailwindLabels, relabelPalette, paletteGenOpts, validateBasePosition } from '../lib/generatePalette'
+import { recalcContrast, regeneratePalette, autoUpdatePalette, generateDarkMode, generateModeSteps, normalizeTailwindLabels, relabelPalette, relabelProject, paletteGenOpts, validateBasePosition } from '../lib/generatePalette'
 import { adjustStepForWcagTarget } from '../lib/wcagTarget'
 import { hexToOklch } from '../lib/color'
 import { inferPaletteName } from '../lib/paletteName'
@@ -19,11 +19,7 @@ import type { StructuralProjectPlan } from '../lib/structuralChangePlanner'
 import type { SemanticPaletteProposal } from '../lib/semanticPaletteProposal'
 
 function applyProjectLabels(palette: Palette, project: Project): Palette {
-  return relabelPalette(
-    palette,
-    paletteGenOpts(palette, project).lRange,
-    project.labelScale ?? DEFAULT_LABEL_SCALE,
-  )
+  return relabelPalette(palette, project.labelScale ?? DEFAULT_LABEL_SCALE)
 }
 
 function countLockedLost(palettes: Palette[], newStepCount: number): number {
@@ -505,17 +501,12 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       toast.error(`Maximum of ${MAX_PALETTES} palettes reached.`)
       return
     }
-    const scale = activeProject.labelScale ?? DEFAULT_LABEL_SCALE
     let modeReady = palette
     if (activeProject.previewMode === 'dark' && palette.modes.dark === null) {
       const { opts, lRange } = paletteGenOpts(palette, activeProject)
       modeReady = generateDarkMode(palette, activeProject.backgrounds, lRange, opts)
     }
-    const labeled = relabelPalette(
-      { ...modeReady, activeMode: activeProject.previewMode },
-      activeProject.lightnessRange,
-      scale,
-    )
+    const labeled = applyProjectLabels({ ...modeReady, activeMode: activeProject.previewMode }, activeProject)
     const palettes = sortPalettes([...activeProject.palettes, labeled])
     const updated = { ...activeProject, palettes, updatedAt: Date.now() }
     set((s) => ({ activeProject: updated, isDirty: true, lastDomainError: null, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
@@ -1492,13 +1483,34 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   },
 
   setLabelScale: (scale: LabelScale) => {
-    const { activeProject } = get()
-    if (!activeProject) return
-    const palettes = activeProject.palettes.map((p) =>
-      relabelPalette(p, activeProject.lightnessRange, scale)
-    )
-    const updated = { ...activeProject, labelScale: scale, palettes, updatedAt: Date.now() }
-    set((s) => ({ activeProject: updated, isDirty: true, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
+    const { activeProject, pendingDeletion } = get()
+    if (!activeProject || (typeof scale === 'object' && !isValidCustomLabelScale(scale))) return
+
+    function relabelHistory(entry: CurveEditHistoryEntry): CurveEditHistoryEntry {
+      if (entry.kind === 'palette') {
+        return { ...entry, before: relabelPalette(entry.before, scale), after: relabelPalette(entry.after, scale) }
+      }
+      if (entry.kind === 'project') {
+        return { ...entry, before: relabelProject(entry.before, scale), after: relabelProject(entry.after, scale) }
+      }
+      return entry
+    }
+
+    const palettes = pendingDeletion ? [...activeProject.palettes, pendingDeletion.palette] : activeProject.palettes
+    const relabeled = relabelProject({ ...activeProject, palettes }, scale)
+    const updated = {
+      ...relabeled,
+      palettes: pendingDeletion ? relabeled.palettes.slice(0, -1) : relabeled.palettes,
+      updatedAt: Date.now(),
+    }
+    set((s) => ({
+      activeProject: updated,
+      isDirty: true,
+      libraryProjects: patchLibrary(s.libraryProjects, updated),
+      curveHistoryPast: s.curveHistoryPast.map(relabelHistory),
+      curveHistoryFuture: s.curveHistoryFuture.map(relabelHistory),
+      pendingDeletion: pendingDeletion ? { ...pendingDeletion, palette: relabeled.palettes[palettes.length - 1]! } : null,
+    }))
   },
 
   updateLightnessRange: (lRange: LightnessRange) => {

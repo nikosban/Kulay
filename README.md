@@ -7,7 +7,7 @@ An OKLCH-based color palette generator for design systems. Create perceptually u
 - **OKLCH color space** — perceptually uniform lightness ramp so 500→600 always looks like the same step visually
 - **Smart naming** — auto-names palettes from hue + lightness (Navy, Blush, Forest, Powder…) calibrated against Tailwind 500 anchors
 - **Per-palette lightness range** — override the project-wide lightest/darkest values for individual scales
-- **Label scales** — generate step labels in 0–10, 0–100, or 0–1000 format, snapped to readable grids
+- **Label scales** — choose 50–100, 50–1000, or edit individual column labels in Custom mode
 - **WCAG contrast check** — live contrast ratio table for every step against every other step
 - **Dark mode generation** — one click to generate a mirrored dark-mode ramp
 - **Export** — Kulay JSON, Tailwind config, SVG ramps, or Markdown

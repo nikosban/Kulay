@@ -1,7 +1,8 @@
 import type { Project, Palette, PaletteStep, SavedCurve, CurveSetDefinition, CurveType, CurveCorrectionModes, CurveConstraintStrategy } from '../types/project'
-import { DEFAULT_LIGHTNESS_RANGE } from '../types/project'
+import { DEFAULT_LABEL_SCALE, DEFAULT_LIGHTNESS_RANGE, isValidCustomLabelScale } from '../types/project'
 import { hexToOklch } from './color'
 import { curveValuesFromOklch, migrateLegacyHueCurveValue } from './curveEngine'
+import { relabelProject } from './generatePalette'
 
 export class CorruptedProjectError extends Error {
   constructor(id: string) {
@@ -212,11 +213,12 @@ function migrateProject(project: Project): Project {
     : project.previewMode === 'light'
       ? 'light'
       : project.palettes[0]?.activeMode === 'dark' ? 'dark' : 'light'
-  return {
+  const migrated: Project = {
     ...currentProject,
     curveDataVersion: 2,
     previewMode,
     lightnessRange: project.lightnessRange ?? DEFAULT_LIGHTNESS_RANGE,
+    customLabelScale: isValidCustomLabelScale(project.customLabelScale) ? project.customLabelScale : undefined,
     palettes: (project.palettes as unknown[]).map((palette) => ({
       ...migratePalette(palette, legacyHueEncoding),
       activeMode: previewMode,
@@ -224,6 +226,12 @@ function migrateProject(project: Project): Project {
     savedCurves: migrateSavedCurves(project.savedCurves, legacyHueEncoding),
     curveSets: migrateCurveSets(project.curveSets ?? legacyCurvePresets),
   }
+  const scale: unknown = project.labelScale
+  if (scale === '50-100' || scale === '50-1000') return migrated
+  if (isValidCustomLabelScale(scale)) return migrated
+
+  const fallback = scale === '0-10' || scale === '0-100' ? '50-100' : DEFAULT_LABEL_SCALE
+  return relabelProject({ ...migrated, labelScale: fallback }, fallback)
 }
 
 export function serializeProject(project: Project): string {

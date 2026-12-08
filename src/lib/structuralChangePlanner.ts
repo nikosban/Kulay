@@ -1,6 +1,6 @@
 import type { CurveType, Palette, PalettePreset, PaletteStep, Project } from '../types/project'
-import { PALETTE_PRESETS } from '../types/project'
-import { generatePaletteForMode } from './generatePalette'
+import { DEFAULT_LABEL_SCALE, PALETTE_PRESETS } from '../types/project'
+import { generatePaletteForMode, relabelPalette } from './generatePalette'
 import { applySavedCurve, curveSemanticPosition } from './savedCurves'
 
 export type StructuralChangeRequest =
@@ -162,11 +162,11 @@ function generatedStructure(source: Palette, project: Project, count: number, ch
     range,
     generationOptions(configured, project),
   )
-  return {
+  return relabelPalette({
     ...configured,
     modes: generated.modes,
     activeMode: source.activeMode,
-  }
+  }, project.labelScale ?? DEFAULT_LABEL_SCALE)
 }
 
 function failure(code: StructuralPlanError['code'], message: string, context: Record<string, unknown>): StructuralPlanResult {
