@@ -17,8 +17,8 @@ export default function App() {
     if (corruptedCount > 0) {
       const msg =
         corruptedCount === 1
-          ? 'One project could not be restored and was removed.'
-          : `${corruptedCount} projects could not be restored and were removed.`
+          ? 'One project could not be opened. Its saved data has been kept.'
+          : `${corruptedCount} projects could not be opened. Their saved data has been kept.`
       toast.error(msg)
     }
   }, [corruptedCount])

@@ -1,9 +1,11 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useProjectStore } from '../store/useProjectStore'
 import { saveProject } from '../lib/storage'
 
 const DEBOUNCE_MS = 1500
+const RETRY_MS = 5000
+const ERROR_TOAST_ID = 'auto-save-failed'
 
 export function useAutoSave() {
   const activeProject = useProjectStore((s) => s.activeProject)
@@ -12,6 +14,7 @@ export function useAutoSave() {
   const markSaved = useProjectStore((s) => s.markSaved)
   const projectRef = useRef(activeProject)
   projectRef.current = activeProject
+  const [failures, setFailures] = useState(0)
 
   useEffect(() => {
     if (!isDirty || saveBlocked || !activeProject) return
@@ -23,11 +26,14 @@ export function useAutoSave() {
       try {
         saveProject({ ...project, updatedAt: timestamp })
         markSaved(timestamp)
+        setFailures(0)
+        toast.dismiss(ERROR_TOAST_ID)
       } catch {
-        toast.error('Auto-save failed. Storage may be full.')
+        toast.error('Auto-save failed. Storage may be full. Retrying…', { id: ERROR_TOAST_ID })
+        setFailures((count) => count + 1)
       }
-    }, DEBOUNCE_MS)
+    }, failures > 0 ? RETRY_MS : DEBOUNCE_MS)
 
     return () => clearTimeout(id)
-  }, [isDirty, saveBlocked, activeProject?.id, markSaved])
+  }, [isDirty, saveBlocked, activeProject?.id, markSaved, failures])
 }

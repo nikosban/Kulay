@@ -5,7 +5,8 @@ import { ProjectCard } from './ProjectCard'
 import { ThemeToggle } from '../ui/ThemeToggle'
 import { KulayLogo } from '../ui/KulayLogo'
 import { NewProjectModal } from './NewProjectModal'
-import type { Palette } from '../../types/project'
+import { ConfirmDeleteProjectModal } from '../ui/ConfirmDeleteProjectModal'
+import type { Palette, Project } from '../../types/project'
 
 export function LibraryScreen() {
   const libraryProjects = useProjectStore((s) => s.libraryProjects)
@@ -16,6 +17,7 @@ export function LibraryScreen() {
   const { appearance, setAppearance } = useTheme()
 
   const [showModal, setShowModal] = useState(false)
+  const [projectToDelete, setProjectToDelete] = useState<Project | null>(null)
 
   function handleCreate(palettes: Palette[]) {
     setShowModal(false)
@@ -59,13 +61,20 @@ export function LibraryScreen() {
                 project={project}
                 onOpen={openProject}
                 onRename={renameLibraryProject}
-                onRemove={removeProject}
+                onRemove={() => setProjectToDelete(project)}
               />
             ))}
           </div>
         )}
       </main>
 
+      {projectToDelete && (
+        <ConfirmDeleteProjectModal
+          projectName={projectToDelete.name}
+          onDelete={() => { removeProject(projectToDelete.id); setProjectToDelete(null) }}
+          onCancel={() => setProjectToDelete(null)}
+        />
+      )}
       {showModal && (
         <NewProjectModal
           onClose={() => setShowModal(false)}

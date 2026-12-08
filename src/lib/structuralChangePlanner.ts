@@ -1,6 +1,7 @@
 import type { CurveType, Palette, PalettePreset, PaletteStep, Project } from '../types/project'
 import { DEFAULT_LABEL_SCALE, PALETTE_PRESETS } from '../types/project'
 import { generatePaletteForMode, relabelPalette } from './generatePalette'
+import { contrastRatio } from './wcag'
 import { applySavedCurve, curveSemanticPosition } from './savedCurves'
 
 export type StructuralChangeRequest =
@@ -106,6 +107,45 @@ function optimalStepPairs(source: PaletteStep[], candidate: PaletteStep[], mode:
   return indexes.map((largeIndex, smallIndex) => sourceIsSmaller ? [smallIndex, largeIndex] : [largeIndex, smallIndex])
 }
 
+function segmentedStepPairs(source: PaletteStep[], candidate: PaletteStep[], mode: 'light' | 'dark'): Array<[number, number]> {
+  const sourceBase = source.findIndex((step) => step.isBase)
+  const candidateBase = candidate.findIndex((step) => step.isBase)
+  if (sourceBase < 0 || candidateBase < 0) return []
+  const before = optimalStepPairs(source.slice(0, sourceBase), candidate.slice(0, candidateBase), mode)
+  const after = optimalStepPairs(source.slice(sourceBase + 1), candidate.slice(candidateBase + 1), mode)
+    .map(([from, to]) => [from + sourceBase + 1, to + candidateBase + 1] as [number, number])
+  return [...before, [sourceBase, candidateBase], ...after]
+}
+
+function keepsLock(source: PaletteStep, target: PaletteStep): boolean {
+  return source.locked && source.isBase === target.isBase
+}
+
+function semanticStepPairs(source: PaletteStep[], candidate: PaletteStep[], mode: 'light' | 'dark'): Array<[number, number]> {
+  const keptLocks = (pairs: Array<[number, number]>) =>
+    pairs.filter(([from, to]) => !source[from]!.isBase && keepsLock(source[from]!, candidate[to]!)).length
+  const nearest = optimalStepPairs(source, candidate, mode)
+  // A locked color cannot replace the generated base, so pair around the base when that keeps more locks.
+  const segmented = segmentedStepPairs(source, candidate, mode)
+  return keptLocks(segmented) > keptLocks(nearest) ? segmented : nearest
+}
+
+function restoreLockedColors(source: Palette, candidate: Palette, backgrounds: Project['backgrounds']): Palette {
+  const restore = (mode: 'light' | 'dark') => {
+    const originals = new Map(stepsFor(source, mode).map((step) => [step.id, step]))
+    return stepsFor(candidate, mode).map((step) => {
+      const original = originals.get(step.id)
+      if (!original || step.isBase || !keepsLock(original, step)) return step
+      const { hex, oklch, curveValues } = original
+      return {
+        ...step, hex, oklch, curveValues, locked: true,
+        contrast: { onLight: contrastRatio(hex, backgrounds.light), onDark: contrastRatio(hex, backgrounds.dark) },
+      }
+    })
+  }
+  return { ...candidate, modes: { light: restore('light'), dark: candidate.modes.dark ? restore('dark') : null } }
+}
+
 function normalizeStepIds(
   source: Palette,
   candidate: Palette,
@@ -122,7 +162,7 @@ function normalizeStepIds(
       .sort((a, b) => curveSemanticPosition(a.step, mode) - curveSemanticPosition(b.step, mode))
     const pairs = strategy === 'stable-id'
       ? Array.from({ length: Math.min(sourceSteps.length, candidateSteps.length) }, (_, index) => [index, index] as [number, number])
-      : optimalStepPairs(sourceSteps, candidateSteps.map((item) => item.step), mode)
+      : semanticStepPairs(sourceSteps, candidateSteps.map((item) => item.step), mode)
     const sourceByCandidate = new Map(pairs
       .map(([sourceIndex, candidateIndex]) => [candidateSteps[candidateIndex]!.originalIndex, sourceSteps[sourceIndex]!]))
     const normalized = originalCandidateSteps.map((step, index) => {
@@ -131,7 +171,7 @@ function normalizeStepIds(
       return {
         ...step,
         id: match?.id ?? `struct:${source.id}:${mode}:${Math.round(position * 1_000_000)}:${index}`,
-        locked: match?.locked ?? step.locked,
+        locked: match ? keepsLock(match, step) : step.locked,
       }
     })
     return [mode, mode === 'dark' && candidate.modes.dark === null ? null : normalized]
@@ -244,7 +284,7 @@ function buildImpact(project: Project, source: Palette, candidate: Palette): Str
       const position = curveSemanticPosition(step, mode)
       const target = targetSteps.find((item) => item.id === step.id)
       addImpact(report, {
-        id: `anchor:${mode}:${step.id}`, kind: 'anchor', category: target ? 'preserved' : 'released', paletteId: source.id,
+        id: `anchor:${mode}:${step.id}`, kind: 'anchor', category: target && keepsLock(step, target) ? 'preserved' : 'released', paletteId: source.id,
         mode, sourceStepId: step.id, targetStepId: target?.id, semanticPosition: position, context: `Locked ${mode} step ${step.label}`,
       })
     }
@@ -337,7 +377,9 @@ export function planStructuralChange(project: Project, request: StructuralChange
   const result = candidateFor(project, source, request)
   if ('ok' in result) return result
   const impact = buildImpact(project, source, result)
-  const palette = materializeSharedCurves(remapCorrections(result, impact), project)
+  const materialized = materializeSharedCurves(remapCorrections(result, impact), project)
+  const changesStepCount = request.kind === 'step-count' || request.kind === 'insert' || request.kind === 'remove'
+  const palette = changesStepCount ? restoreLockedColors(source, materialized, project.backgrounds) : materialized
   const candidateProject: Project = {
     ...project,
     stepCount: request.kind === 'step-count' ? request.count : project.stepCount,

@@ -5,7 +5,7 @@ import type { TokenRef } from '../types/tokens'
 import { buildRoleOverrides, preserveManualTokenOverrides, suggestTheme, type PaletteRole } from '../lib/tokenSuggest'
 import { DEFAULT_LABEL_SCALE, PALETTE_PRESETS, getActiveSteps, isValidCustomLabelScale } from '../types/project'
 import { createProject } from '../lib/projectFactory'
-import { saveProject, loadProject, deleteProject, listProjectIds, CorruptedProjectError } from '../lib/storage'
+import { saveProject, loadProject, deleteProject, listProjectIds } from '../lib/storage'
 import { sortPalettes } from '../lib/paletteSort'
 import { recalcContrast, regeneratePalette, autoUpdatePalette, generateDarkMode, generateModeSteps, normalizeTailwindLabels, relabelPalette, relabelProject, paletteGenOpts, validateBasePosition } from '../lib/generatePalette'
 import { adjustStepForWcagTarget } from '../lib/wcagTarget'
@@ -52,7 +52,7 @@ interface PendingDeletion {
 type CurveEditHistoryEntry =
   | { kind: 'curve'; before: SavedCurve; after: SavedCurve }
   | { kind: 'palette'; before: Palette; after: Palette }
-  | { kind: 'project'; before: Project; after: Project }
+  | { kind: 'project'; before: Project; after: Project; recordedAt?: number }
 
 interface ProjectStore {
   libraryProjects: Project[]
@@ -386,6 +386,34 @@ function appendCurveHistory(history: CurveEditHistoryEntry[], entry: CurveEditHi
   return [...history, entry].slice(-50)
 }
 
+const EDIT_COALESCE_MS = 500
+
+function hasContentChange(before: Project, after: Project): boolean {
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]) as Set<keyof Project>
+  keys.delete('updatedAt')
+  return [...keys].some((key) => before[key] !== after[key])
+}
+
+// Undo restores snapshots, so any edit missing from the history would be erased by it.
+function withRecordedEdit(state: ProjectStore, patch: Partial<ProjectStore>): Partial<ProjectStore> {
+  const before = state.activeProject
+  const after = patch.activeProject
+  if (!before || !after || before.id !== after.id || patch.curveHistoryPast || !hasContentChange(before, after)) return patch
+  const recordedAt = Date.now()
+  const past = state.curveHistoryPast
+  const last = past[past.length - 1]
+  // Slider drags emit many edits; treat a rapid burst as one undo step.
+  const continuesBurst = last?.kind === 'project' && last.recordedAt !== undefined
+    && recordedAt - last.recordedAt < EDIT_COALESCE_MS && state.curveHistoryFuture.length === 0
+  return {
+    ...patch,
+    curveHistoryPast: continuesBurst
+      ? [...past.slice(0, -1), { ...last, after, recordedAt }]
+      : appendCurveHistory(past, { kind: 'project', before, after, recordedAt }),
+    curveHistoryFuture: [],
+  }
+}
+
 function semanticProposalError(project: Project, proposal: SemanticPaletteProposal): string | null {
   if (proposal.sourceProjectId !== project.id || proposal.sourceUpdatedAt !== project.updatedAt) {
     return 'The project changed after this proposal was created. Generate a fresh suggestion.'
@@ -404,7 +432,16 @@ function semanticProposalError(project: Project, proposal: SemanticPalettePropos
   return null
 }
 
-export const useProjectStore = create<ProjectStore>((set, get) => ({
+export const useProjectStore = create<ProjectStore>((rawSet, get) => {
+  const set = (partial: Partial<ProjectStore> | ((state: ProjectStore) => Partial<ProjectStore>)) =>
+    rawSet((state) => withRecordedEdit(state, typeof partial === 'function' ? partial(state) : partial))
+
+  function cancelPendingDeletion() {
+    if (deletionTimer) { clearTimeout(deletionTimer); deletionTimer = null }
+    return { pendingDeletion: null, saveBlocked: false }
+  }
+
+  return {
   libraryProjects: [],
   activeProject: null,
   isDirty: false,
@@ -425,11 +462,8 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     for (const id of ids) {
       try {
         projects.push(loadProject(id))
-      } catch (e) {
-        if (e instanceof CorruptedProjectError) {
-          deleteProject(id)
-          corruptedCount++
-        }
+      } catch {
+        corruptedCount++
       }
     }
     projects.sort((a, b) => b.createdAt - a.createdAt)
@@ -441,8 +475,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       const project = loadProject(id)
       set({ activeProject: project, isDirty: false, lastSavedAt: project.updatedAt, curveHistoryPast: [], curveHistoryFuture: [], curvePreview: null, curvePreviewKind: null })
     } catch {
-      deleteProject(id)
-      set((s) => ({ libraryProjects: s.libraryProjects.filter((p) => p.id !== id) }))
+      toast.error('This project could not be opened. Its saved data has not been changed.')
     }
   },
 
@@ -988,6 +1021,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       libraryProjects: patchLibrary(state.libraryProjects, updated),
       curveHistoryPast: state.curveHistoryPast.slice(0, -1),
       curveHistoryFuture: [...state.curveHistoryFuture, entry],
+      ...cancelPendingDeletion(),
       curvePreview: null,
       curvePreviewKind: null,
     }))
@@ -1004,6 +1038,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       libraryProjects: patchLibrary(state.libraryProjects, updated),
       curveHistoryPast: appendCurveHistory(state.curveHistoryPast, entry),
       curveHistoryFuture: state.curveHistoryFuture.slice(0, -1),
+      ...cancelPendingDeletion(),
       curvePreview: null,
       curvePreviewKind: null,
     }))
@@ -1414,16 +1449,21 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       theme.roleOverrides = overrides
       const updated: Project = { ...activeProject, palettes, theme, updatedAt: Date.now() }
 
+      const entry: CurveEditHistoryEntry = { kind: 'project', before: activeProject, after: updated }
       set((state) => ({
         activeProject: updated,
         isDirty: true,
         lastDomainError: null,
         libraryProjects: patchLibrary(state.libraryProjects, updated),
-        curveHistoryPast: appendCurveHistory(state.curveHistoryPast, { kind: 'project', before: activeProject, after: updated }),
+        curveHistoryPast: appendCurveHistory(state.curveHistoryPast, entry),
         curveHistoryFuture: [],
       }))
       toast.success(`${proposal.roleLabel} palette added and ${proposal.affectedTokenIds.length} tokens synced.`, {
-        action: { label: 'Undo', onClick: () => get().undoCurveEdit() },
+        action: { label: 'Undo', onClick: () => {
+          const past = get().curveHistoryPast
+          if (past[past.length - 1] === entry) get().undoCurveEdit()
+          else toast.error('Newer changes were made, so this can no longer be undone from here.')
+        } },
       })
       return true
     } catch {
@@ -1594,4 +1634,5 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       libraryProjects: patchLibrary(s.libraryProjects, updated),
     }))
   },
-}))
+  }
+})
