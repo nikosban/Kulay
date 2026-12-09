@@ -9,6 +9,7 @@ const ERROR_TOAST_ID = 'auto-save-failed'
 
 export function useAutoSave() {
   const activeProject = useProjectStore((s) => s.activeProject)
+  const projectId = activeProject?.id
   const isDirty = useProjectStore((s) => s.isDirty)
   const markSaved = useProjectStore((s) => s.markSaved)
   const projectRef = useRef(activeProject)
@@ -16,7 +17,7 @@ export function useAutoSave() {
   const [failures, setFailures] = useState(0)
 
   useEffect(() => {
-    if (!isDirty || !activeProject) return
+    if (!isDirty || !projectId) return
 
     const id = setTimeout(() => {
       const project = projectRef.current
@@ -34,5 +35,5 @@ export function useAutoSave() {
     }, failures > 0 ? RETRY_MS : DEBOUNCE_MS)
 
     return () => clearTimeout(id)
-  }, [isDirty, activeProject?.id, markSaved, failures])
+  }, [isDirty, projectId, markSaved, failures])
 }

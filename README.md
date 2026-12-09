@@ -27,6 +27,8 @@ npm run dev
 
 ```bash
 npm run build   # outputs to dist/
+npm run lint    # check code quality
+npm test        # run the tests
 npm run preview # preview the production build locally
 ```
 

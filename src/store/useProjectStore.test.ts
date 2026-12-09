@@ -590,7 +590,7 @@ describe('palette mutation sequences', () => {
     const palette = useProjectStore.getState().activeProject!.palettes[0]!
     const setId = useProjectStore.getState().saveCurveSet(palette.id, 'Product ramp')!
     const updated = useProjectStore.getState().activeProject!
-    const curveSet = updated.curveSets?.find((candidate) => candidate.id === setId)!
+    const curveSet = updated.curveSets!.find((candidate) => candidate.id === setId)!
     const updatedPalette = updated.palettes[0]!
 
     expect(updated.savedCurves).toHaveLength(3)
