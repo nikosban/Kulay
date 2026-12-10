@@ -245,9 +245,11 @@ export function ProjectSidebar({ onBack, activeTab, onTabChange, selectedPalette
     e.stopPropagation()
     if (selectedPaletteId === paletteId) onSelectPalette(null)
     deletePalette(paletteId)
-    const toastId = toast(`${paletteName} deleted.`, {
+    // One shared id: a new deletion replaces the previous toast, whose Undo would no longer apply.
+    toast(`${paletteName} deleted.`, {
+      id: 'palette-deleted',
       duration: 10_000,
-      action: { label: 'Undo', onClick: () => { undoDeletePalette(); toast.dismiss(toastId) } },
+      action: { label: 'Undo', onClick: () => { undoDeletePalette(paletteId); toast.dismiss('palette-deleted') } },
     })
   }
 

@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from "react";
-import { IconChevronLeft, IconChevronRight, IconLayoutGrid, IconTable } from "@tabler/icons-react";
+import { IconArrowBackUp, IconArrowForwardUp, IconChevronLeft, IconChevronRight, IconLayoutGrid, IconTable } from "@tabler/icons-react";
 import { useProjectStore } from "../../store/useProjectStore";
 import { DEFAULT_LABEL_SCALE, LABEL_SCALE_PRESETS, getActiveSteps } from "../../types/project";
 import type { Palette } from "../../types/project";
@@ -450,16 +450,16 @@ export function ProjectScreen() {
 
   useEffect(() => {
     function onCurveHistoryKeyDown(event: KeyboardEvent) {
-      if (!selectedCurveId || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return;
-      const target = event.target as HTMLElement | null;
-      if (target?.matches('input, textarea, [contenteditable="true"]')) return;
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return;
+      const target = event.target;
+      if (target instanceof Element && target.matches('input, textarea, select, [contenteditable="true"]')) return;
       event.preventDefault();
       if (event.shiftKey) redoCurveEdit();
       else undoCurveEdit();
     }
     document.addEventListener('keydown', onCurveHistoryKeyDown);
     return () => document.removeEventListener('keydown', onCurveHistoryKeyDown);
-  }, [redoCurveEdit, selectedCurveId, undoCurveEdit]);
+  }, [redoCurveEdit, undoCurveEdit]);
 
   function handleBack() {
     if (isDirty) setShowLeaveModal(true);
@@ -652,10 +652,6 @@ export function ProjectScreen() {
           previewing={curvePreviewKind === 'preset' && curvePreview?.id === selectedCurve.id}
           onCommitPreview={commitCurvePreview}
           onCancelPreview={cancelCurvePreview}
-          canUndo={curveHistoryPast.length > 0}
-          canRedo={curveHistoryFuture.length > 0}
-          onUndo={undoCurveEdit}
-          onRedo={redoCurveEdit}
           onDetach={(paletteId) => detachSavedCurve(paletteId, selectedCurve.type)}
           onClose={() => setInspectorCollapsed(true)}
         />
@@ -709,6 +705,26 @@ export function ProjectScreen() {
             <div className="w-px h-4 bg-bd-base dark:bg-bd-base-dark flex-shrink-0" />
           </>
         )}
+
+        <div role="group" aria-label="History" className="flex items-center">
+          {([
+            ['Undo', IconArrowBackUp, undoCurveEdit, curveHistoryPast.length === 0, '⌘Z'],
+            ['Redo', IconArrowForwardUp, redoCurveEdit, curveHistoryFuture.length === 0, '⇧⌘Z'],
+          ] as const).map(([label, Icon, onClick, disabled, shortcut]) => (
+            <button
+              key={label}
+              type="button"
+              onClick={onClick}
+              disabled={disabled}
+              title={`${label} (${shortcut})`}
+              aria-label={label}
+              className="w-7 h-7 flex items-center justify-center rounded text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-base-dark hover:bg-surface-neutral-subtle-hover dark:hover:bg-surface-neutral-subtle-hover-dark disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+            >
+              <Icon size={14} stroke={1.75} />
+            </button>
+          ))}
+        </div>
+        <div className="w-px h-4 bg-bd-base dark:bg-bd-base-dark flex-shrink-0" />
 
         {palettes.length > 0 && (
           <>
