@@ -1,9 +1,18 @@
 import { useEffect, useRef } from 'react'
 
 const FOCUSABLE =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
 
-export function useFocusTrap(containerRef: React.RefObject<HTMLElement | null>, isOpen: boolean) {
+/**
+ * Keeps Tab focus inside `containerRef` while `isOpen`, and returns focus to the
+ * previously focused element on close. Focus starts on `initialFocusRef` when
+ * given, otherwise on the first focusable element.
+ */
+export function useFocusTrap(
+  containerRef: React.RefObject<HTMLElement | null>,
+  isOpen: boolean,
+  initialFocusRef?: React.RefObject<HTMLElement | null>,
+) {
   const returnFocusRef = useRef<Element | null>(null)
 
   useEffect(() => {
@@ -15,7 +24,8 @@ export function useFocusTrap(containerRef: React.RefObject<HTMLElement | null>, 
 
     const getFocusables = () => Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE))
 
-    getFocusables()[0]?.focus()
+    const initial = initialFocusRef?.current ?? getFocusables()[0]
+    initial?.focus()
 
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== 'Tab') return
@@ -36,5 +46,7 @@ export function useFocusTrap(containerRef: React.RefObject<HTMLElement | null>, 
       const ret = returnFocusRef.current
       if (ret instanceof HTMLElement) ret.focus()
     }
+    // initialFocusRef is read once on open; refs are stable.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, containerRef])
 }

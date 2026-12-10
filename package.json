@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "playground": "vite --open /playground.html",
     "build": "tsc -b && vite build",
     "test": "vitest run",
     "typecheck": "tsc -b",

@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { IconPencil, IconTrash } from '@tabler/icons-react'
-import { ButtonSmall } from '../ui/ButtonSmall'
+import { Button } from '../../ui'
 import type { Project } from '../../types/project'
 import { getActiveSteps } from '../../types/project'
 
@@ -87,12 +87,12 @@ export function ProjectCard({ project, onOpen, onRename, onRemove }: Props) {
       </button>
 
       <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-        <ButtonSmall onClick={(e) => { e.stopPropagation(); setEditing(true) }} title="Rename">
+        <Button size="sm" iconOnly onClick={(e) => { e.stopPropagation(); setEditing(true) }} title="Rename">
           <IconPencil size={14} stroke={1.75} />
-        </ButtonSmall>
-        <ButtonSmall variant="danger" onClick={(e) => { e.stopPropagation(); onRemove(project.id) }} title="Remove">
+        </Button>
+        <Button size="sm" iconOnly destructive onClick={(e) => { e.stopPropagation(); onRemove(project.id) }} title="Remove">
           <IconTrash size={14} stroke={1.75} />
-        </ButtonSmall>
+        </Button>
       </div>
     </div>
   )
