@@ -80,7 +80,7 @@ interface ProjectStore {
   reorderPalettes: (orderedIds: string[]) => void
   renamePalette: (paletteId: string, name: string) => void
   deletePalette: (paletteId: string) => void
-  undoDeletePalette: () => void
+  undoDeletePalette: (paletteId: string) => void
   commitDeletion: () => void
   updateProjectStepCount: (count: number) => void
   applyStructuralPlan: (plan: StructuralProjectPlan) => boolean
@@ -615,9 +615,10 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
     deletionTimer = setTimeout(() => { get().commitDeletion() }, 10_000)
   },
 
-  undoDeletePalette: () => {
+  undoDeletePalette: (paletteId: string) => {
     const { activeProject, pendingDeletion } = get()
-    if (!activeProject || !pendingDeletion) return
+    // Only the most recent deletion can be restored this way; older ones stay in undo history.
+    if (!activeProject || pendingDeletion?.palette.id !== paletteId) return
     if (deletionTimer) { clearTimeout(deletionTimer); deletionTimer = null }
     const palettes = [...activeProject.palettes]
     palettes.splice(pendingDeletion.index, 0, pendingDeletion.palette)
@@ -1536,16 +1537,6 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
     const { activeProject, pendingDeletion } = get()
     if (!activeProject || (typeof scale === 'object' && !isValidCustomLabelScale(scale))) return
 
-    function relabelHistory(entry: CurveEditHistoryEntry): CurveEditHistoryEntry {
-      if (entry.kind === 'palette') {
-        return { ...entry, before: relabelPalette(entry.before, scale), after: relabelPalette(entry.after, scale) }
-      }
-      if (entry.kind === 'project') {
-        return { ...entry, before: relabelProject(entry.before, scale), after: relabelProject(entry.after, scale) }
-      }
-      return entry
-    }
-
     const palettes = pendingDeletion ? [...activeProject.palettes, pendingDeletion.palette] : activeProject.palettes
     const relabeled = relabelProject({ ...activeProject, palettes }, scale)
     const updated = {
@@ -1557,8 +1548,6 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
       activeProject: updated,
       isDirty: true,
       libraryProjects: patchLibrary(s.libraryProjects, updated),
-      curveHistoryPast: s.curveHistoryPast.map(relabelHistory),
-      curveHistoryFuture: s.curveHistoryFuture.map(relabelHistory),
       pendingDeletion: pendingDeletion ? { ...pendingDeletion, palette: relabeled.palettes[palettes.length - 1]! } : null,
     }))
   },

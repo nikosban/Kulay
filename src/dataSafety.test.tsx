@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-li
 import JSZip from 'jszip'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LibraryScreen } from './components/library/LibraryScreen'
+import { ProjectScreen } from './components/project/ProjectScreen'
 import { ThemeProvider } from './contexts/ThemeContext'
 import { useAutoSave } from './hooks/useAutoSave'
 import { generatePalette, relabelPalette } from './lib/generatePalette'
@@ -85,9 +86,10 @@ describe('undo history', () => {
 
   it('does not duplicate a palette when history undo precedes delete undo', () => {
     applyStepCount(11)
-    store().deletePalette(project().palettes[0]!.id)
+    const deleted = project().palettes[0]!.id
+    store().deletePalette(deleted)
     store().undoCurveEdit()
-    store().undoDeletePalette()
+    store().undoDeletePalette(deleted)
     expect(project().palettes).toHaveLength(2)
   })
 })
@@ -143,7 +145,7 @@ describe('palette deletion', () => {
     const order = project().palettes.map((palette) => palette.id)
     act(() => store().deletePalette(order[0]!))
     act(() => { vi.advanceTimersByTime(1500) })
-    act(() => store().undoDeletePalette())
+    act(() => store().undoDeletePalette(order[0]!))
     act(() => { vi.advanceTimersByTime(1500) })
     act(() => { store().closeProject(); store().openProject(id) })
     expect(project().palettes.map((palette) => palette.id)).toEqual(order)
@@ -260,5 +262,63 @@ describe('project deletion', () => {
     fireEvent.click(screen.getByTitle('Remove'))
     fireEvent.click(screen.getByRole('button', { name: 'Delete project' }))
     expect(localStorage.getItem(key)).toBeNull()
+  })
+})
+
+describe('undo after quick deletions', () => {
+  it('only lets the latest deletion toast restore a palette', () => {
+    const [first, second] = project().palettes.map((palette) => palette.id)
+    store().deletePalette(first!)
+    store().deletePalette(second!)
+
+    store().undoDeletePalette(first!)
+    expect(project().palettes).toHaveLength(0)
+
+    store().undoDeletePalette(second!)
+    expect(project().palettes.map((palette) => palette.id)).toEqual([second])
+
+    vi.advanceTimersByTime(1000)
+    store().undoCurveEdit()
+    store().undoCurveEdit()
+    expect(project().palettes.map((palette) => palette.id)).toEqual([first, second])
+  })
+})
+
+describe('label scale history', () => {
+  it('undoes and redoes a label scale change, then earlier edits', () => {
+    const name = project().palettes[0]!.name
+    const labels = () => project().palettes[0]!.modes.light.map((step) => step.label)
+    const original = labels()
+    store().renamePalette(project().palettes[0]!.id, 'Renamed')
+    vi.advanceTimersByTime(1000)
+    store().setLabelScale('50-100')
+    const changed = labels()
+    expect(changed).not.toEqual(original)
+
+    store().undoCurveEdit()
+    expect(labels()).toEqual(original)
+    expect(project().labelScale).toBe('50-1000')
+    store().redoCurveEdit()
+    expect(labels()).toEqual(changed)
+
+    store().undoCurveEdit()
+    store().undoCurveEdit()
+    expect(labels()).toEqual(original)
+    expect(project().palettes[0]!.name).toBe(name)
+  })
+})
+
+describe('undo controls', () => {
+  it('are always on screen and work from the keyboard without a curve selected', () => {
+    render(<ThemeProvider><ProjectScreen /></ThemeProvider>)
+    const undo = screen.getByRole('button', { name: 'Undo' }) as HTMLButtonElement
+    expect(undo.disabled).toBe(true)
+
+    act(() => store().renamePalette(project().palettes[0]!.id, 'Renamed'))
+    expect(undo.disabled).toBe(false)
+    fireEvent.keyDown(document, { key: 'z', metaKey: true })
+    expect(project().palettes[0]!.name).not.toBe('Renamed')
+    fireEvent.keyDown(document, { key: 'z', metaKey: true, shiftKey: true })
+    expect(project().palettes[0]!.name).toBe('Renamed')
   })
 })

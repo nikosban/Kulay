@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { IconArrowBackUp, IconArrowForwardUp, IconChevronRight, IconLinkOff } from '@tabler/icons-react'
+import { IconChevronRight, IconLinkOff } from '@tabler/icons-react'
 import type { CurveConstraintStrategy, CurveShapePreset, Palette, SavedCurve, SavedCurvePoint } from '../../types/project'
 import type { RealizedCurveSample } from '../../lib/savedCurves'
 import { curveShapePresets } from '../../lib/savedCurves'
@@ -91,10 +91,6 @@ export function CurveDetailPanel({
   previewing,
   onCommitPreview,
   onCancelPreview,
-  canUndo,
-  canRedo,
-  onUndo,
-  onRedo,
   onDetach,
   onClose,
 }: {
@@ -109,10 +105,6 @@ export function CurveDetailPanel({
   previewing: boolean
   onCommitPreview: () => void
   onCancelPreview: () => void
-  canUndo: boolean
-  canRedo: boolean
-  onUndo: () => void
-  onRedo: () => void
   onDetach: (paletteId: string) => void
   onClose: () => void
 }) {
@@ -134,26 +126,6 @@ export function CurveDetailPanel({
             {overrideCount > 0 ? ` · ${overrideCount} local ${overrideCount === 1 ? 'override' : 'overrides'}` : ''}
           </span>
         </span>
-        <button
-          type="button"
-          onClick={onUndo}
-          disabled={!canUndo}
-          title="Undo curve edit"
-          aria-label="Undo curve edit"
-          className="flex h-7 w-7 items-center justify-center rounded text-fg-placeholder hover:bg-surface-neutral-subtle-active hover:text-fg-subtle disabled:opacity-25 dark:text-fg-placeholder-dark dark:hover:bg-surface-neutral-subtle-active-dark dark:hover:text-fg-subtle-dark"
-        >
-          <IconArrowBackUp size={14} stroke={1.75} />
-        </button>
-        <button
-          type="button"
-          onClick={onRedo}
-          disabled={!canRedo}
-          title="Redo curve edit"
-          aria-label="Redo curve edit"
-          className="flex h-7 w-7 items-center justify-center rounded text-fg-placeholder hover:bg-surface-neutral-subtle-active hover:text-fg-subtle disabled:opacity-25 dark:text-fg-placeholder-dark dark:hover:bg-surface-neutral-subtle-active-dark dark:hover:text-fg-subtle-dark"
-        >
-          <IconArrowForwardUp size={14} stroke={1.75} />
-        </button>
         <button
           type="button"
           onClick={onClose}
