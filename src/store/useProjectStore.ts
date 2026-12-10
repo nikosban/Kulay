@@ -5,6 +5,7 @@ import type { TokenRef } from '../types/tokens'
 import { buildRoleOverrides, preserveManualTokenOverrides, suggestTheme, type PaletteRole } from '../lib/tokenSuggest'
 import { DEFAULT_LABEL_SCALE, PALETTE_PRESETS, getActiveSteps, isValidCustomLabelScale } from '../types/project'
 import { createProject } from '../lib/projectFactory'
+import { importProjectJson } from '../lib/serialization'
 import { saveProject, loadProject, deleteProject, listProjectIds } from '../lib/storage'
 import { addToPaletteOrder } from '../lib/paletteSort'
 import { recalcContrast, regeneratePalette, autoUpdatePalette, generateDarkMode, generateModeSteps, normalizeTailwindLabels, relabelPalette, relabelProject, paletteGenOpts, validateBasePosition } from '../lib/generatePalette'
@@ -71,6 +72,7 @@ interface ProjectStore {
   openProject: (id: string) => void
   closeProject: () => void
   createNewProject: (initialPalettes?: Palette[]) => Project
+  importProject: (raw: string) => Project
   renameLibraryProject: (id: string, name: string) => void
   removeProject: (id: string) => void
   updateProjectName: (name: string) => void
@@ -493,6 +495,22 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
 
   createNewProject: (initialPalettes?: Palette[]) => {
     const project = createProject(initialPalettes)
+    saveProject(project)
+    set((s) => ({
+      libraryProjects: [project, ...s.libraryProjects],
+      activeProject: project,
+      isDirty: false,
+      lastSavedAt: project.createdAt,
+      curveHistoryPast: [],
+      curveHistoryFuture: [],
+      curvePreview: null,
+      curvePreviewKind: null,
+    }))
+    return project
+  },
+
+  importProject: (raw: string) => {
+    const project = importProjectJson(raw)
     saveProject(project)
     set((s) => ({
       libraryProjects: [project, ...s.libraryProjects],

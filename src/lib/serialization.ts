@@ -235,6 +235,34 @@ function migrateProject(project: Project): Project {
   return relabelProject({ ...migrated, labelScale: fallback }, fallback)
 }
 
+export class ProjectImportError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ProjectImportError'
+  }
+}
+
+export const MAX_IMPORT_BYTES = 5 * 1024 * 1024
+
+/**
+ * Reads an exported Kulay JSON file as a new project, so importing never
+ * replaces an existing one. Palette and step ids stay as they are: they only
+ * need to be unique within a project.
+ */
+export function importProjectJson(raw: string): Project {
+  if (raw.length > MAX_IMPORT_BYTES) throw new ProjectImportError('This file is too large to be a Kulay project.')
+  let project: Project
+  try {
+    project = deserializeProject(raw, 'import')
+  } catch {
+    throw new ProjectImportError('This file is not a Kulay project. Export one with Kulay JSON and try again.')
+  }
+  const legacy = project as Project & { savedAt?: unknown }
+  delete legacy.savedAt
+  const now = Date.now()
+  return { ...project, id: crypto.randomUUID(), createdAt: now, updatedAt: now }
+}
+
 export function serializeProject(project: Project): string {
   return JSON.stringify({ ...project, curveDataVersion: 2 })
 }

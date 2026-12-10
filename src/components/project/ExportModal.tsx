@@ -3,24 +3,30 @@ import { useFocusTrap } from '../../hooks/useFocusTrap'
 import { useProjectStore } from '../../store/useProjectStore'
 import type { Palette } from '../../types/project'
 import { exportProjectKulay, exportPaletteKulay, projectKulayJson, paletteKulayJson } from '../../lib/export/kulayJson'
-import { exportProjectTailwind, exportPaletteTailwind } from '../../lib/export/tailwindConfig'
+import { exportProjectTailwind } from '../../lib/export/tailwindConfig'
+import { exportProjectCss, exportProjectW3c } from '../../lib/export/tokenFiles'
+import { buildCssVariables, buildTokenModel, buildW3cTokens } from '../../lib/export/designTokens'
 import { exportPaletteSvg, exportProjectSvgZip, buildSvgRamp } from '../../lib/export/svgRamp'
 import { projectToMarkdown, paletteToMarkdown } from '../../lib/export/markdown'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 type Tab = 'export' | 'copy'
-type ExportFormat = 'json' | 'tailwind' | 'svg'
-type CopyFormat = 'json' | 'markdown' | 'svg'
+type ExportFormat = 'json' | 'css' | 'tailwind' | 'w3c' | 'svg'
+type CopyFormat = 'json' | 'css' | 'w3c' | 'markdown' | 'svg'
 
 const EXPORT_FORMATS: { id: ExportFormat; label: string; desc: string }[] = [
-  { id: 'json',     label: 'Kulay JSON',      desc: 'Complete project data for backup or tooling' },
-  { id: 'tailwind', label: 'Tailwind Config',  desc: 'Ready to paste into tailwind.config.js' },
+  { id: 'json',     label: 'Kulay JSON',      desc: 'Complete project, can be imported back into Kulay' },
+  { id: 'css',      label: 'CSS Variables',    desc: 'Palettes and tokens, with a .dark block' },
+  { id: 'tailwind', label: 'Tailwind Config',  desc: 'Config and CSS variables for light and dark' },
+  { id: 'w3c',      label: 'Design Tokens',    desc: 'W3C token JSON for Figma and Style Dictionary' },
   { id: 'svg',      label: 'SVG Ramp',         desc: 'Horizontal color swatch strip' },
 ]
 
 const COPY_FORMATS: { id: CopyFormat; label: string; desc: string }[] = [
   { id: 'json',     label: 'JSON',     desc: 'Kulay palette data as JSON' },
+  { id: 'css',      label: 'CSS',      desc: 'CSS variables for light and dark' },
+  { id: 'w3c',      label: 'Design Tokens', desc: 'W3C token JSON' },
   { id: 'markdown', label: 'Markdown', desc: 'Color table for docs or Notion' },
   { id: 'svg',      label: 'SVG',      desc: 'SVG ramp markup for embedding' },
 ]
@@ -59,11 +65,16 @@ export function ExportModal({ scope, palette, onClose }: Props) {
     try {
       if (scope === 'project') {
         if (exportFormat === 'json')     exportProjectKulay(project)
-        if (exportFormat === 'tailwind') exportProjectTailwind(project)
+        if (exportFormat === 'css')      exportProjectCss(project)
+        if (exportFormat === 'tailwind') await exportProjectTailwind(project)
+        if (exportFormat === 'w3c')      exportProjectW3c(project)
         if (exportFormat === 'svg')      await exportProjectSvgZip(project.name, project.palettes)
       } else if (palette) {
+        const single = { ...project, name: palette.name, palettes: [palette], theme: undefined }
         if (exportFormat === 'json')     exportPaletteKulay(project, palette)
-        if (exportFormat === 'tailwind') exportPaletteTailwind(palette)
+        if (exportFormat === 'css')      exportProjectCss(single)
+        if (exportFormat === 'tailwind') await exportProjectTailwind(single)
+        if (exportFormat === 'w3c')      exportProjectW3c(single)
         if (exportFormat === 'svg')      exportPaletteSvg(palette)
       }
       onClose()
@@ -82,6 +93,10 @@ export function ExportModal({ scope, palette, onClose }: Props) {
       return scope === 'palette' && palette
         ? paletteKulayJson(project, palette)
         : projectKulayJson(project)
+    }
+    if (copyFormat === 'css' || copyFormat === 'w3c') {
+      const model = buildTokenModel(scope === 'palette' && palette ? { palettes: [palette] } : project)
+      return copyFormat === 'css' ? buildCssVariables(model) : buildW3cTokens(model)
     }
     if (copyFormat === 'markdown') {
       return scope === 'palette' && palette

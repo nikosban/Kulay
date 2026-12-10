@@ -6,7 +6,7 @@ import { LibraryScreen } from './components/library/LibraryScreen'
 import { ThemeProvider } from './contexts/ThemeContext'
 import { useAutoSave } from './hooks/useAutoSave'
 import { generatePalette, relabelPalette } from './lib/generatePalette'
-import { buildTailwindJs } from './lib/export/tailwindConfig'
+import { buildTailwindConfig, buildTokenModel } from './lib/export/designTokens'
 import { exportProjectSvgZip } from './lib/export/svgRamp'
 import * as download from './lib/export/download'
 import { deserializeProject } from './lib/serialization'
@@ -237,7 +237,7 @@ describe('50-1000 labels', () => {
 describe('exports with duplicate names', () => {
   it('keeps every palette', async () => {
     const palettes = ['Blue', 'blue', 'Blue'].map((name) => ({ ...project().palettes[0]!, name }))
-    const config = buildTailwindJs(palettes)
+    const config = buildTailwindConfig(buildTokenModel({ palettes }))
     for (const key of ['"blue":', '"blue-2":', '"blue-3":']) expect(config).toContain(key)
 
     vi.useRealTimers()
