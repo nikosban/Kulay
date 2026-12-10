@@ -1,11 +1,11 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
-import { useFocusTrap } from '../../hooks/useFocusTrap'
+import { useState, useCallback } from 'react'
+import { Button, Modal, TextInput } from '../../ui'
 import type { Palette } from '../../types/project'
 import { DEFAULT_LIGHTNESS_RANGE } from '../../types/project'
 import { generatePalette } from '../../lib/generatePalette'
 import { parseColorInput } from '../../lib/colorInput'
 import { hexToOklch, clampToGamut, oklchToHex } from '../../lib/color'
-import { IconX, IconPlus, IconTrash, IconArrowLeft, IconCheck } from '@tabler/icons-react'
+import { IconPlus, IconTrash, IconArrowLeft, IconCheck } from '@tabler/icons-react'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -111,20 +111,9 @@ export function NewProjectModal({ onClose, onCreate }: Props) {
   const [step, setStep] = useState<ModalStep>('choose')
   const [colorRows, setColorRows] = useState<ColorRow[]>([makeRow()])
   const [selectedHarmonies, setSelectedHarmonies] = useState<Set<string>>(new Set())
-  const dialogRef = useRef<HTMLDivElement>(null)
-  useFocusTrap(dialogRef, true)
 
   const brandHexes = colorRows.map((r) => r.hex).filter(Boolean) as string[]
   const primaryHex = brandHexes[0] ?? null
-
-  // Escape key to close
-  useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
 
   // ── Handlers ───────────────────────────────────────────────────────────────
 
@@ -203,274 +192,217 @@ export function NewProjectModal({ onClose, onCreate }: Props) {
     'Add Harmonies'
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
+    <Modal
+      size="lg"
+      title={headerTitle}
+      onClose={onClose}
+      headerStart={step !== 'choose' && (
+        <Button variant="ghost" size="sm" iconOnly title="Back" onClick={goBack} className="-my-1.5 -ml-2">
+          <IconArrowLeft size={17} />
+        </Button>
+      )}
     >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="new-project-title"
-        className="bg-surface-base dark:bg-surface-base-dark rounded-xl shadow-xl w-full max-w-lg mx-4 overflow-hidden"
-      >
 
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-bd-base dark:border-bd-base-dark">
-          <div className="flex items-center gap-2">
-            {step !== 'choose' && (
-              <button
-                onClick={goBack}
-                className="text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-base dark:hover:text-fg-base-dark transition-colors"
-                aria-label="Back"
-              >
-                <IconArrowLeft size={17} />
-              </button>
-            )}
-            <h2 id="new-project-title" className="text-sm font-semibold text-fg-base dark:text-fg-base-dark">{headerTitle}</h2>
-          </div>
+      {/* ── Choose ──────────────────────────────────────────────────────── */}
+      {step === 'choose' && (
+        <div className="flex flex-col gap-2.5">
+          {/* Empty */}
           <button
-            onClick={onClose}
-            className="text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-base dark:hover:text-fg-base-dark transition-colors"
-            aria-label="Close"
+            onClick={handleChooseEmpty}
+            className="w-full text-left rounded-xl border border-bd-base px-4 py-3.5 hover:border-bd-strong hover:bg-surface-neutral-subtle-hover transition-colors"
           >
-            <IconX size={17} />
+            <div className="text-sm font-medium text-fg-base mb-0.5">Empty</div>
+            <div className="text-xs text-fg-muted">Start with a blank canvas. Add palettes manually.</div>
+          </button>
+
+          {/* Branded */}
+          <button
+            onClick={() => setStep('branded-colors')}
+            className="w-full text-left rounded-xl border border-bd-base px-4 py-3.5 hover:border-bd-strong hover:bg-surface-neutral-subtle-hover transition-colors"
+          >
+            <div className="text-sm font-medium text-fg-base mb-0.5">Branded</div>
+            <div className="text-xs text-fg-muted">Enter your brand colors. We'll suggest harmonious companions.</div>
+          </button>
+
+          {/* Starter */}
+          <button
+            onClick={handleChooseStarter}
+            className="w-full text-left rounded-xl border border-bd-base px-4 py-3.5 hover:border-bd-strong hover:bg-surface-neutral-subtle-hover transition-colors"
+          >
+            <div className="text-sm font-medium text-fg-base mb-0.5">Starter palette</div>
+            <div className="text-xs text-fg-muted mb-3">A ready-made set: neutral, red, blue, green, gold, and purple.</div>
+            <div className="flex gap-1.5">
+              {STARTER_HEXES.map((hex, i) => (
+                <div
+                  key={i}
+                  className="w-7 h-7 rounded-lg border border-black/10 dark:border-white/10"
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </div>
           </button>
         </div>
+      )}
 
-        {/* Body */}
-        <div className="p-5">
+      {/* ── Branded: Color inputs ──────────────────────────────────────── */}
+      {step === 'branded-colors' && (
+        <div className="flex flex-col gap-4">
+          <p className="text-xs text-fg-muted">
+            Enter up to 3 core brand colors. Hex, oklch, hsl, or rgb all work.
+          </p>
 
-          {/* ── Choose ──────────────────────────────────────────────────────── */}
-          {step === 'choose' && (
-            <div className="flex flex-col gap-2.5">
-              {/* Empty */}
-              <button
-                onClick={handleChooseEmpty}
-                className="w-full text-left rounded-xl border border-bd-base dark:border-bd-base-dark px-4 py-3.5 hover:border-bd-strong dark:hover:border-bd-strong-dark hover:bg-surface-neutral-subtle-hover dark:hover:bg-surface-neutral-subtle-hover-dark transition-colors"
-              >
-                <div className="text-sm font-medium text-fg-base dark:text-fg-base-dark mb-0.5">Empty</div>
-                <div className="text-xs text-fg-muted dark:text-fg-muted-dark">Start with a blank canvas. Add palettes manually.</div>
-              </button>
+          <div className="flex flex-col gap-2">
+            {colorRows.map((row) => (
+              <div key={row.id} className="flex items-center gap-2">
+                {/* Color swatch + native picker */}
+                <label className="relative w-8 h-8 rounded-lg flex-shrink-0 overflow-hidden border border-bd-base cursor-pointer">
+                  <div
+                    className="absolute inset-0"
+                    style={{ backgroundColor: row.hex ?? '#e5e5e5' }}
+                  />
+                  <input
+                    type="color"
+                    value={row.hex ?? '#000000'}
+                    onChange={(e) => updateRowFromPicker(row.id, e.target.value)}
+                    className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                    tabIndex={-1}
+                  />
+                </label>
 
-              {/* Branded */}
-              <button
-                onClick={() => setStep('branded-colors')}
-                className="w-full text-left rounded-xl border border-bd-base dark:border-bd-base-dark px-4 py-3.5 hover:border-bd-strong dark:hover:border-bd-strong-dark hover:bg-surface-neutral-subtle-hover dark:hover:bg-surface-neutral-subtle-hover-dark transition-colors"
-              >
-                <div className="text-sm font-medium text-fg-base dark:text-fg-base-dark mb-0.5">Branded</div>
-                <div className="text-xs text-fg-muted dark:text-fg-muted-dark">Enter your brand colors. We'll suggest harmonious companions.</div>
-              </button>
+                {/* Text input */}
+                <TextInput
+                  className="flex-1"
+                  aria-label="Brand color"
+                  value={row.value}
+                  onChange={(e) => updateRow(row.id, e.target.value)}
+                  placeholder="#3b82f6"
+                  spellCheck={false}
+                  error={Boolean(row.error)}
+                />
 
-              {/* Starter */}
-              <button
-                onClick={handleChooseStarter}
-                className="w-full text-left rounded-xl border border-bd-base dark:border-bd-base-dark px-4 py-3.5 hover:border-bd-strong dark:hover:border-bd-strong-dark hover:bg-surface-neutral-subtle-hover dark:hover:bg-surface-neutral-subtle-hover-dark transition-colors"
-              >
-                <div className="text-sm font-medium text-fg-base dark:text-fg-base-dark mb-0.5">Starter palette</div>
-                <div className="text-xs text-fg-muted dark:text-fg-muted-dark mb-3">A ready-made set: neutral, red, blue, green, gold, and purple.</div>
-                <div className="flex gap-1.5">
-                  {STARTER_HEXES.map((hex, i) => (
-                    <div
-                      key={i}
-                      className="w-7 h-7 rounded-lg border border-black/10 dark:border-white/10"
-                      style={{ backgroundColor: hex }}
-                    />
-                  ))}
-                </div>
-              </button>
-            </div>
-          )}
-
-          {/* ── Branded: Color inputs ──────────────────────────────────────── */}
-          {step === 'branded-colors' && (
-            <div className="flex flex-col gap-4">
-              <p className="text-xs text-fg-muted dark:text-fg-muted-dark">
-                Enter up to 3 core brand colors. Hex, oklch, hsl, or rgb all work.
-              </p>
-
-              <div className="flex flex-col gap-2">
-                {colorRows.map((row) => (
-                  <div key={row.id} className="flex items-center gap-2">
-                    {/* Color swatch + native picker */}
-                    <label className="relative w-8 h-8 rounded-lg flex-shrink-0 overflow-hidden border border-bd-base dark:border-bd-base-dark cursor-pointer">
-                      <div
-                        className="absolute inset-0"
-                        style={{ backgroundColor: row.hex ?? '#e5e5e5' }}
-                      />
-                      <input
-                        type="color"
-                        value={row.hex ?? '#000000'}
-                        onChange={(e) => updateRowFromPicker(row.id, e.target.value)}
-                        className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
-                        tabIndex={-1}
-                      />
-                    </label>
-
-                    {/* Text input */}
-                    <input
-                      type="text"
-                      value={row.value}
-                      onChange={(e) => updateRow(row.id, e.target.value)}
-                      placeholder="#3b82f6"
-                      spellCheck={false}
-                      className={[
-                        'flex-1 px-3 py-1.5 rounded-lg border text-sm',
-                        'bg-surface-control dark:bg-surface-control-dark text-fg-base dark:text-fg-base-dark',
-                        'placeholder-fg-placeholder dark:placeholder-fg-placeholder-dark',
-                        'outline-none focus:ring-2 transition-colors',
-                        row.error
-                          ? 'border-bd-danger focus:ring-bd-danger/30 dark:focus:ring-bd-danger-dark/30'
-                          : 'border-bd-base dark:border-bd-base-dark focus:ring-bd-base dark:focus:ring-bd-base-dark',
-                      ].join(' ')}
-                    />
-
-                    {/* Remove */}
-                    {colorRows.length > 1 && (
-                      <button
-                        onClick={() => removeRow(row.id)}
-                        className="text-fg-placeholder dark:text-fg-muted-dark hover:text-fg-muted dark:hover:text-fg-subtle-dark transition-colors"
-                        aria-label="Remove color"
-                      >
-                        <IconTrash size={15} />
-                      </button>
-                    )}
-                  </div>
-                ))}
-
-                {colorRows.length < 3 && (
+                {/* Remove */}
+                {colorRows.length > 1 && (
                   <button
-                    onClick={addRow}
-                    className="flex items-center gap-1.5 text-xs text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-subtle-dark transition-colors mt-0.5 self-start"
+                    onClick={() => removeRow(row.id)}
+                    className="text-fg-placeholder hover:text-fg-muted transition-colors"
+                    aria-label="Remove color"
                   >
-                    <IconPlus size={13} />
-                    Add color
+                    <IconTrash size={15} />
                   </button>
                 )}
               </div>
+            ))}
 
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  onClick={goBack}
-                  className="px-4 py-2 rounded-lg border border-bd-base dark:border-bd-base-dark text-sm text-fg-subtle dark:text-fg-subtle-dark hover:bg-surface-neutral-subtle-hover dark:hover:bg-surface-neutral-subtle-hover-dark transition-colors"
-                >
-                  Back
-                </button>
-                <button
-                  onClick={handleBrandedNext}
-                  disabled={brandHexes.length === 0}
-                  className="px-4 py-2 rounded-lg bg-surface-neutral-strong-rest dark:bg-surface-neutral-strong-rest-dark text-fg-inverted dark:text-fg-inverted-dark text-sm font-medium hover:bg-surface-neutral-strong-hover dark:hover:bg-surface-neutral-strong-hover-dark disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          )}
+            {colorRows.length < 3 && (
+              <button
+                onClick={addRow}
+                className="flex items-center gap-1.5 text-xs text-fg-placeholder hover:text-fg-subtle transition-colors mt-0.5 self-start"
+              >
+                <IconPlus size={13} />
+                Add color
+              </button>
+            )}
+          </div>
 
-          {/* ── Branded: Harmonies ─────────────────────────────────────────── */}
-          {step === 'branded-harmonies' && (
-            <div className="flex flex-col gap-5">
-              {/* Brand color recap */}
-              <div>
-                <p className="text-xs font-medium text-fg-muted dark:text-fg-muted-dark uppercase tracking-wide mb-2">Your brand colors</p>
-                <div className="flex gap-2 flex-wrap">
-                  {brandHexes.map((hex, i) => (
-                    <div key={i} className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-bd-base dark:border-bd-base-dark bg-surface-neutral-subtle-hover dark:bg-surface-neutral-subtle-hover-dark">
-                      <div
-                        className="w-4 h-4 rounded border border-black/10 dark:border-white/10 flex-shrink-0"
-                        style={{ backgroundColor: hex }}
-                      />
-                      <span className="text-xs font-mono text-fg-muted dark:text-fg-muted-dark">{hex}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Harmony options */}
-              {primaryHex && (
-                <div>
-                  <p className="text-xs font-medium text-fg-muted dark:text-fg-muted-dark uppercase tracking-wide mb-2">Add harmonies</p>
-                  <p className="text-xs text-fg-placeholder dark:text-fg-placeholder-dark mb-3">Based on your primary color. Skip if you want only your brand colors.</p>
-                  <div className="flex flex-col gap-2">
-                    {HARMONY_DEFS.map((def) => {
-                      const harmonyHexes = def.hueShifts.map((shift) => shiftHue(primaryHex, shift))
-                      const isSelected = selectedHarmonies.has(def.id)
-                      return (
-                        <button
-                          key={def.id}
-                          onClick={() => toggleHarmony(def.id)}
-                          className={[
-                            'flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors',
-                            isSelected
-                              ? 'border-bd-primary dark:border-bd-primary-dark bg-surface-neutral-subtle-hover dark:bg-surface-neutral-subtle-hover-dark'
-                              : 'border-bd-base dark:border-bd-base-dark hover:border-bd-hover dark:hover:border-bd-hover-dark',
-                          ].join(' ')}
-                        >
-                          {/* Checkbox */}
-                          <div
-                            className={[
-                              'w-4 h-4 rounded flex-shrink-0 flex items-center justify-center border transition-colors',
-                              isSelected
-                                ? 'bg-surface-neutral-strong-rest dark:bg-surface-neutral-strong-rest-dark border-bd-primary dark:border-bd-primary-dark'
-                                : 'border-bd-hover dark:border-bd-hover-dark',
-                            ].join(' ')}
-                          >
-                            {isSelected && (
-                              <IconCheck
-                                size={10}
-                                className="text-fg-inverted dark:text-fg-inverted-dark"
-                                strokeWidth={3}
-                              />
-                            )}
-                          </div>
-
-                          {/* Label + description */}
-                          <div className="flex-1 min-w-0">
-                            <div className="text-sm font-medium text-fg-base dark:text-fg-base-dark leading-tight">{def.label}</div>
-                            <div className="text-xs text-fg-placeholder dark:text-fg-placeholder-dark mt-0.5">{def.description}</div>
-                          </div>
-
-                          {/* Color swatches */}
-                          <div className="flex gap-1 flex-shrink-0">
-                            <div
-                              className="w-5 h-5 rounded border border-black/10 dark:border-white/10"
-                              style={{ backgroundColor: primaryHex }}
-                              title="Primary"
-                            />
-                            {harmonyHexes.map((hex, j) => (
-                              <div
-                                key={j}
-                                className="w-5 h-5 rounded border border-black/10 dark:border-white/10"
-                                style={{ backgroundColor: hex }}
-                              />
-                            ))}
-                          </div>
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
-
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  onClick={goBack}
-                  className="px-4 py-2 rounded-lg border border-bd-base dark:border-bd-base-dark text-sm text-fg-subtle dark:text-fg-subtle-dark hover:bg-surface-neutral-subtle-hover dark:hover:bg-surface-neutral-subtle-hover-dark transition-colors"
-                >
-                  Back
-                </button>
-                <button
-                  onClick={handleCreateBranded}
-                  className="px-4 py-2 rounded-lg bg-surface-neutral-strong-rest dark:bg-surface-neutral-strong-rest-dark text-fg-inverted dark:text-fg-inverted-dark text-sm font-medium hover:bg-surface-neutral-strong-hover dark:hover:bg-surface-neutral-strong-hover-dark transition-colors"
-                >
-                  Create project
-                </button>
-              </div>
-            </div>
-          )}
-
+          <div className="flex justify-end gap-2 pt-1">
+            <Button onClick={goBack}>Back</Button>
+            <Button variant="primary" onClick={handleBrandedNext} disabled={brandHexes.length === 0}>Next</Button>
+          </div>
         </div>
-      </div>
-    </div>
+      )}
+
+      {/* ── Branded: Harmonies ─────────────────────────────────────────── */}
+      {step === 'branded-harmonies' && (
+        <div className="flex flex-col gap-5">
+          {/* Brand color recap */}
+          <div>
+            <p className="text-xs font-medium text-fg-muted uppercase tracking-wide mb-2">Your brand colors</p>
+            <div className="flex gap-2 flex-wrap">
+              {brandHexes.map((hex, i) => (
+                <div key={i} className="flex items-center gap-1.5 px-2 py-1 rounded-lg border border-bd-base bg-surface-neutral-subtle-hover">
+                  <div
+                    className="w-4 h-4 rounded border border-black/10 dark:border-white/10 flex-shrink-0"
+                    style={{ backgroundColor: hex }}
+                  />
+                  <span className="text-xs font-mono text-fg-muted">{hex}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Harmony options */}
+          {primaryHex && (
+            <div>
+              <p className="text-xs font-medium text-fg-muted uppercase tracking-wide mb-2">Add harmonies</p>
+              <p className="text-xs text-fg-placeholder mb-3">Based on your primary color. Skip if you want only your brand colors.</p>
+              <div className="flex flex-col gap-2">
+                {HARMONY_DEFS.map((def) => {
+                  const harmonyHexes = def.hueShifts.map((shift) => shiftHue(primaryHex, shift))
+                  const isSelected = selectedHarmonies.has(def.id)
+                  return (
+                    <button
+                      key={def.id}
+                      onClick={() => toggleHarmony(def.id)}
+                      className={[
+                        'flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors',
+                        isSelected
+                          ? 'border-bd-primary bg-surface-neutral-subtle-hover'
+                          : 'border-bd-base hover:border-bd-hover',
+                      ].join(' ')}
+                    >
+                      {/* Checkbox */}
+                      <div
+                        className={[
+                          'w-4 h-4 rounded flex-shrink-0 flex items-center justify-center border transition-colors',
+                          isSelected
+                            ? 'bg-surface-neutral-strong-rest border-bd-primary'
+                            : 'border-bd-hover',
+                        ].join(' ')}
+                      >
+                        {isSelected && (
+                          <IconCheck
+                            size={10}
+                            className="text-fg-inverted"
+                            strokeWidth={3}
+                          />
+                        )}
+                      </div>
+
+                      {/* Label + description */}
+                      <div className="flex-1 min-w-0">
+                        <div className="text-sm font-medium text-fg-base leading-tight">{def.label}</div>
+                        <div className="text-xs text-fg-placeholder mt-0.5">{def.description}</div>
+                      </div>
+
+                      {/* Color swatches */}
+                      <div className="flex gap-1 flex-shrink-0">
+                        <div
+                          className="w-5 h-5 rounded border border-black/10 dark:border-white/10"
+                          style={{ backgroundColor: primaryHex }}
+                          title="Primary"
+                        />
+                        {harmonyHexes.map((hex, j) => (
+                          <div
+                            key={j}
+                            className="w-5 h-5 rounded border border-black/10 dark:border-white/10"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-1">
+            <Button onClick={goBack}>Back</Button>
+            <Button variant="primary" onClick={handleCreateBranded}>Create project</Button>
+          </div>
+        </div>
+      )}
+
+    </Modal>
   )
 }

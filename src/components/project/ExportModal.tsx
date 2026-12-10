@@ -1,5 +1,5 @@
-import { useState, useRef } from 'react'
-import { useFocusTrap } from '../../hooks/useFocusTrap'
+import { useState } from 'react'
+import { Button, Modal, SegmentedControl } from '../../ui'
 import { useProjectStore } from '../../store/useProjectStore'
 import type { Palette } from '../../types/project'
 import { exportProjectKulay, exportPaletteKulay, projectKulayJson, paletteKulayJson } from '../../lib/export/kulayJson'
@@ -12,6 +12,10 @@ import { projectToMarkdown, paletteToMarkdown } from '../../lib/export/markdown'
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 type Tab = 'export' | 'copy'
+const TABS = [
+  { value: 'export', label: 'Export' },
+  { value: 'copy', label: 'Copy' },
+] as const satisfies readonly { value: Tab; label: string }[]
 type ExportFormat = 'json' | 'css' | 'tailwind' | 'w3c' | 'svg'
 type CopyFormat = 'json' | 'css' | 'w3c' | 'markdown' | 'svg'
 
@@ -49,8 +53,6 @@ export function ExportModal({ scope, palette, onClose }: Props) {
   const [loading, setLoading] = useState(false)
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const dialogRef = useRef<HTMLDivElement>(null)
-  useFocusTrap(dialogRef, true)
 
   if (!project) return null
 
@@ -138,93 +140,57 @@ export function ExportModal({ scope, palette, onClose }: Props) {
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose() }}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="export-modal-title"
-        className="bg-surface-base dark:bg-surface-base-dark rounded-xl shadow-xl w-full max-w-sm mx-4 flex flex-col gap-0 overflow-hidden"
-      >
+    <Modal title={title} size="sm" onClose={onClose}>
+      <SegmentedControl
+        aria-label="Mode"
+        variant="strong"
+        fullWidth
+        options={TABS}
+        value={tab}
+        onChange={(t) => { setTab(t); setError(null) }}
+      />
 
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-bd-base dark:border-bd-base-dark">
-          <h2 id="export-modal-title" className="text-sm font-semibold text-fg-base dark:text-fg-base-dark truncate pr-4">{title}</h2>
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            className="text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-subtle-dark transition-colors flex-shrink-0"
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-              <path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-            </svg>
-          </button>
-        </div>
+      {/* Format options */}
+      <div className="mt-3 flex flex-col gap-1.5">
+        {tab === 'export'
+          ? EXPORT_FORMATS.map((f) => (
+              <FormatOption
+                key={f.id}
+                label={f.label}
+                desc={f.desc}
+                selected={exportFormat === f.id}
+                onSelect={() => setExportFormat(f.id)}
+              />
+            ))
+          : COPY_FORMATS.map((f) => (
+              <FormatOption
+                key={f.id}
+                label={f.label}
+                desc={f.desc}
+                selected={copyFormat === f.id}
+                onSelect={() => setCopyFormat(f.id)}
+              />
+            ))
+        }
 
-        {/* Tabs */}
-        <div className="flex px-5 pt-4 gap-1">
-          {(['export', 'copy'] as Tab[]).map((t) => (
-            <button
-              key={t}
-              onClick={() => { setTab(t); setError(null) }}
-              className={[
-                'flex-1 py-1.5 rounded-lg text-xs font-medium transition-colors capitalize',
-                tab === t
-                  ? 'bg-surface-neutral-strong-rest dark:bg-surface-neutral-strong-rest-dark text-fg-inverted dark:text-fg-inverted-dark'
-                  : 'text-fg-muted dark:text-fg-muted-dark hover:bg-surface-neutral-subtle-hover dark:hover:bg-surface-neutral-subtle-hover-dark',
-              ].join(' ')}
-            >
-              {t}
-            </button>
-          ))}
-        </div>
+        {error && (
+          <p className="mt-1 text-xs text-fg-danger">{error}</p>
+        )}
 
-        {/* Format options */}
-        <div className="flex flex-col gap-1.5 px-5 pt-3 pb-5">
+        <Button
+          variant="primary"
+          fullWidth
+          className="mt-2"
+          onClick={tab === 'export' ? handleExport : handleCopy}
+          disabled={loading}
+        >
           {tab === 'export'
-            ? EXPORT_FORMATS.map((f) => (
-                <FormatOption
-                  key={f.id}
-                  label={f.label}
-                  desc={f.desc}
-                  selected={exportFormat === f.id}
-                  onSelect={() => setExportFormat(f.id)}
-                />
-              ))
-            : COPY_FORMATS.map((f) => (
-                <FormatOption
-                  key={f.id}
-                  label={f.label}
-                  desc={f.desc}
-                  selected={copyFormat === f.id}
-                  onSelect={() => setCopyFormat(f.id)}
-                />
-              ))
+            ? (loading ? 'Exporting…' : 'Download')
+            : (copied ? 'Copied ✓' : 'Copy to clipboard')
           }
-
-          {/* Error message */}
-          {error && (
-            <p className="text-xs text-fg-danger dark:text-fg-danger-dark mt-1">{error}</p>
-          )}
-
-          {/* Action button */}
-          <button
-            onClick={tab === 'export' ? handleExport : handleCopy}
-            disabled={loading}
-            className="mt-2 w-full rounded-lg bg-surface-neutral-strong-rest dark:bg-surface-neutral-strong-rest-dark text-fg-inverted dark:text-fg-inverted-dark text-sm font-medium py-2 hover:bg-surface-neutral-strong-hover dark:hover:bg-surface-neutral-strong-hover-dark disabled:opacity-50 transition-colors"
-          >
-            {tab === 'export'
-              ? (loading ? 'Exporting…' : 'Download')
-              : (copied ? 'Copied ✓' : 'Copy to clipboard')
-            }
-          </button>
-        </div>
-
+        </Button>
       </div>
-    </div>
+    </Modal>
   )
 }
 
@@ -243,8 +209,8 @@ function FormatOption({
       className={[
         'flex items-start gap-3 rounded-lg border p-3 cursor-pointer transition-colors',
         selected
-          ? 'border-bd-primary dark:border-bd-primary-dark bg-surface-neutral-subtle-hover dark:bg-surface-neutral-subtle-hover-dark'
-          : 'border-bd-base dark:border-bd-base-dark hover:border-bd-hover dark:hover:border-bd-hover-dark',
+          ? 'border-bd-primary bg-surface-neutral-subtle-hover'
+          : 'border-bd-base hover:border-bd-hover',
       ].join(' ')}
     >
       <input
@@ -252,11 +218,11 @@ function FormatOption({
         name="format"
         checked={selected}
         onChange={onSelect}
-        className="mt-0.5 flex-shrink-0 accent-bd-primary dark:accent-bd-primary-dark"
+        className="mt-0.5 flex-shrink-0 accent-bd-primary"
       />
       <div className="min-w-0">
-        <p className="text-sm font-medium text-fg-base dark:text-fg-base-dark leading-tight">{label}</p>
-        <p className="text-xs text-fg-placeholder dark:text-fg-placeholder-dark mt-0.5">{desc}</p>
+        <p className="text-sm font-medium text-fg-base leading-tight">{label}</p>
+        <p className="text-xs text-fg-placeholder mt-0.5">{desc}</p>
       </div>
     </label>
   )

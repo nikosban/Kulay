@@ -3,13 +3,57 @@
 @tailwind utilities;
 
 /* ── Theme base — ensures full-viewport bg matches the active theme ── */
-/* Using raw hex values: @apply can't reference custom colors in @layer base (JIT limitation) */
+/* Theme tokens as RGB channels so Tailwind opacity modifiers (bg-x/50) work.
+   Light values in :root, dark overrides under .dark (toggled by ThemeProvider).
+   .light / .dark can also scope a subtree to one theme (used by the playground).
+   Keep in sync with the *-dark literals in tailwind.config.ts. */
 @layer base {
-  html, body {
-    background-color: #F9FAFB; /* surface-page */
+  :root, .light {
+    --surface-page: 249 250 251;
+    --surface-base: 255 255 255;
+    --surface-sunken: 245 245 245;
+    --surface-control: 255 255 255;
+    --surface-neutral-subtle-hover: 245 245 245;
+    --surface-neutral-subtle-active: 229 229 229;
+    --surface-neutral-strong-rest: 23 23 23;
+    --surface-neutral-strong-hover: 64 64 64;
+    --surface-danger-subtle-rest: 254 242 242;
+    --fg-base: 23 23 23;
+    --fg-subtle: 64 64 64;
+    --fg-muted: 115 115 115;
+    --fg-placeholder: 163 163 163;
+    --fg-inverted: 255 255 255;
+    --fg-danger: 239 68 68;
+    --bd-base: 229 229 229;
+    --bd-hover: 212 212 212;
+    --bd-strong: 163 163 163;
+    --bd-primary: 23 23 23;
+    --bd-danger: 252 165 165;
   }
-  html.dark, .dark body {
-    background-color: #0A0A0A; /* surface-page-dark */
+  .dark {
+    --surface-page: 10 10 10;
+    --surface-base: 23 23 23;
+    --surface-sunken: 23 23 23;
+    --surface-control: 38 38 38;
+    --surface-neutral-subtle-hover: 38 38 38;
+    --surface-neutral-subtle-active: 64 64 64;
+    --surface-neutral-strong-rest: 255 255 255;
+    --surface-neutral-strong-hover: 229 229 229;
+    --surface-danger-subtle-rest: 69 10 10;
+    --fg-base: 255 255 255;
+    --fg-subtle: 212 212 212;
+    --fg-muted: 163 163 163;
+    --fg-placeholder: 115 115 115;
+    --fg-inverted: 23 23 23;
+    --fg-danger: 248 113 113;
+    --bd-base: 64 64 64;
+    --bd-hover: 82 82 82;
+    --bd-strong: 115 115 115;
+    --bd-primary: 255 255 255;
+    --bd-danger: 153 27 27;
+  }
+  html, body {
+    background-color: rgb(var(--surface-page));
   }
 }
 
