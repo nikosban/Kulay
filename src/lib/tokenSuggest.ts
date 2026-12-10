@@ -14,7 +14,7 @@ function classifyPalette(palette: Palette): { role: PaletteRole; hue: number; ch
   const avgH = mid.reduce((s, st) => s + hexToOklch(st.hex)[2], 0) / mid.length
   const avgC = mid.reduce((s, st) => s + hexToOklch(st.hex)[1], 0) / mid.length
 
-  let role: PaletteRole = 'unknown'
+  let role: PaletteRole
   if (avgC < 0.04) {
     role = 'neutral'
   } else if ((avgH >= 0 && avgH <= 25) || avgH >= 345) {

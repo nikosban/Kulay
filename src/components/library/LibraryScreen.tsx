@@ -1,11 +1,14 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { toast } from 'sonner'
+import { ProjectImportError } from '../../lib/serialization'
 import { useProjectStore } from '../../store/useProjectStore'
 import { useTheme } from '../../contexts/ThemeContext'
 import { ProjectCard } from './ProjectCard'
 import { ThemeToggle } from '../ui/ThemeToggle'
 import { KulayLogo } from '../ui/KulayLogo'
 import { NewProjectModal } from './NewProjectModal'
-import type { Palette } from '../../types/project'
+import { ConfirmDeleteProjectModal } from '../ui/ConfirmDeleteProjectModal'
+import type { Palette, Project } from '../../types/project'
 
 export function LibraryScreen() {
   const libraryProjects = useProjectStore((s) => s.libraryProjects)
@@ -13,13 +16,25 @@ export function LibraryScreen() {
   const openProject = useProjectStore((s) => s.openProject)
   const renameLibraryProject = useProjectStore((s) => s.renameLibraryProject)
   const removeProject = useProjectStore((s) => s.removeProject)
+  const importProject = useProjectStore((s) => s.importProject)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const { appearance, setAppearance } = useTheme()
 
   const [showModal, setShowModal] = useState(false)
+  const [projectToDelete, setProjectToDelete] = useState<Project | null>(null)
 
   function handleCreate(palettes: Palette[]) {
     setShowModal(false)
     createNewProject(palettes)
+  }
+
+  async function handleImport(file: File | undefined) {
+    if (!file) return
+    try {
+      importProject(await file.text())
+    } catch (error) {
+      toast.error(error instanceof ProjectImportError ? error.message : 'The project could not be imported. Storage may be full.')
+    }
   }
 
   return (
@@ -31,6 +46,23 @@ export function LibraryScreen() {
         </div>
         <div className="flex items-center gap-2">
           <ThemeToggle appearance={appearance} onChange={setAppearance} />
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            aria-label="Import project file"
+            onChange={(event) => {
+              void handleImport(event.target.files?.[0])
+              event.target.value = ''
+            }}
+          />
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            className="rounded-lg border border-bd-base dark:border-bd-base-dark text-fg-subtle dark:text-fg-subtle-dark text-sm font-medium px-4 py-2 hover:bg-surface-neutral-subtle-hover dark:hover:bg-surface-neutral-subtle-hover-dark transition-colors"
+          >
+            Import
+          </button>
           <button
             onClick={() => setShowModal(true)}
             className="rounded-lg bg-surface-neutral-strong-rest dark:bg-surface-neutral-strong-rest-dark text-fg-inverted dark:text-fg-inverted-dark text-sm font-medium px-4 py-2 hover:bg-surface-neutral-strong-hover dark:hover:bg-surface-neutral-strong-hover-dark transition-colors"
@@ -59,13 +91,20 @@ export function LibraryScreen() {
                 project={project}
                 onOpen={openProject}
                 onRename={renameLibraryProject}
-                onRemove={removeProject}
+                onRemove={() => setProjectToDelete(project)}
               />
             ))}
           </div>
         )}
       </main>
 
+      {projectToDelete && (
+        <ConfirmDeleteProjectModal
+          projectName={projectToDelete.name}
+          onDelete={() => { removeProject(projectToDelete.id); setProjectToDelete(null) }}
+          onCancel={() => setProjectToDelete(null)}
+        />
+      )}
       {showModal && (
         <NewProjectModal
           onClose={() => setShowModal(false)}

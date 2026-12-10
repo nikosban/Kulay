@@ -26,8 +26,26 @@ export const PALETTE_PRESETS: Record<Exclude<PalettePreset, 'manual'>, PresetCon
 
 export const DEFAULT_PRESET: PalettePreset = 'balanced'
 
-export type LabelScale = '0-10' | '0-100' | '0-1000'
-export const DEFAULT_LABEL_SCALE: LabelScale = '0-1000'
+export const LABEL_SCALE_START = 50
+export const LABEL_SCALE_PRESETS = ['50-100', '50-1000'] as const
+export interface CustomLabelScale {
+  end: number
+  labels?: number[]
+}
+export type LabelScale = typeof LABEL_SCALE_PRESETS[number] | CustomLabelScale
+export const DEFAULT_LABEL_SCALE = '50-1000' satisfies LabelScale
+
+export function isValidCustomLabelScale(scale: unknown): scale is CustomLabelScale {
+  if (!scale || typeof scale !== 'object' || !('end' in scale)) return false
+  const { end } = scale
+  if (typeof end !== 'number' || !(end > LABEL_SCALE_START && end <= Number.MAX_SAFE_INTEGER)) return false
+  if (!('labels' in scale) || scale.labels === undefined) return Number.isInteger(end)
+  const { labels } = scale
+  return Array.isArray(labels)
+    && labels[0] === LABEL_SCALE_START
+    && labels[labels.length - 1] === end
+    && labels.every((label, index) => typeof label === 'number' && (index === 0 || label > labels[index - 1]))
+}
 
 export type CurveType = 'lightness' | 'chroma' | 'hue'
 export type CurveConstraintStrategy = 'free' | 'monotonic' | 'smooth' | 'anchored'
@@ -81,6 +99,7 @@ export interface Project {
   }
   lightnessRange: LightnessRange
   labelScale?: LabelScale
+  customLabelScale?: CustomLabelScale
   envelopeExponent?: number               // 0.4–1.4, default 0.75; controls chroma envelope shape
   lightnessDistribution?: 'linear' | 'perceptual'  // default 'linear'
   palettes: Palette[]

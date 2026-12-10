@@ -1,16 +1,17 @@
 # Kulay
 
-An OKLCH-based color palette generator for design systems. Create perceptually uniform color scales, export to Tailwind/JSON/SVG, and fine-tune contrast ratios against WCAG targets — all in the browser, no account needed.
+An OKLCH-based color palette generator for design systems. Create perceptually uniform color scales, export to CSS, Tailwind, W3C design tokens, JSON and SVG, and fine-tune contrast ratios against WCAG targets — all in the browser, no account needed.
 
 ## Features
 
 - **OKLCH color space** — perceptually uniform lightness ramp so 500→600 always looks like the same step visually
 - **Smart naming** — auto-names palettes from hue + lightness (Navy, Blush, Forest, Powder…) calibrated against Tailwind 500 anchors
 - **Per-palette lightness range** — override the project-wide lightest/darkest values for individual scales
-- **Label scales** — generate step labels in 0–10, 0–100, or 0–1000 format, snapped to readable grids
+- **Label scales** — choose 50–100, 50–1000, or edit individual column labels in Custom mode
 - **WCAG contrast check** — live contrast ratio table for every step against every other step
 - **Dark mode generation** — one click to generate a mirrored dark-mode ramp
-- **Export** — Kulay JSON, Tailwind config, SVG ramps, or Markdown
+- **Export** — CSS variables, Tailwind config, W3C design tokens (light and dark), Kulay JSON, SVG ramps, or Markdown
+- **Import** — open an exported Kulay JSON file as a new project
 
 ## Tech stack
 
@@ -27,6 +28,8 @@ npm run dev
 
 ```bash
 npm run build   # outputs to dist/
+npm run lint    # check code quality
+npm test        # run the tests
 npm run preview # preview the production build locally
 ```
 

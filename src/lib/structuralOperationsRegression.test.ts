@@ -27,6 +27,7 @@ function connectedFixture(): Project {
   }
   return {
     id: 'structural-matrix', curveDataVersion: 2, name: 'Structural matrix', previewMode: 'dark', stepCount: 5,
+    labelScale: { end: 365 },
     backgrounds, lightnessRange: { lightest: 0.96, darkest: 0.12 }, palettes: [palette], savedCurves: [curve],
     theme: { groups: [{ id: 'group', name: 'Group', description: '', tokens: [
       {
@@ -84,6 +85,10 @@ describe('structural operations regression matrix', () => {
     expect(result.project.palettes[0]!.curveBindings).toEqual(source.palettes[0]!.curveBindings)
     expect(result.project.palettes[0]!.curveCorrections?.chroma?.light[0]?.id).toBe('correction-light')
     expect(result.project.palettes[0]!.curveCorrections?.chroma?.dark[0]?.id).toBe('correction-dark')
+    for (const steps of [result.project.palettes[0]!.modes.light, result.project.palettes[0]!.modes.dark!]) {
+      expect(steps[0]!.label).toBe(50)
+      expect(steps[steps.length - 1]!.label).toBe(365)
+    }
   })
 
   it('covers insertion and cross-mode removal without using display labels as identity', () => {

@@ -1,9 +1,8 @@
 import { useRef, useState, useEffect } from "react";
 import { IconChevronLeft, IconChevronRight, IconLayoutGrid, IconTable } from "@tabler/icons-react";
 import { useProjectStore } from "../../store/useProjectStore";
-import { getActiveSteps } from "../../types/project";
-import type { Palette, LabelScale } from "../../types/project";
-import { DEFAULT_LABEL_SCALE } from "../../types/project";
+import { DEFAULT_LABEL_SCALE, LABEL_SCALE_PRESETS, getActiveSteps } from "../../types/project";
+import type { Palette } from "../../types/project";
 import { useTheme } from "../../contexts/ThemeContext";
 import { useAutoSave } from "../../hooks/useAutoSave";
 import { useBeforeUnload } from "../../hooks/useBeforeUnload";
@@ -20,6 +19,7 @@ import { TokenComponentsInspector, TokensView } from "../tokens/TokensView";
 import type { ComponentType } from "../tokens/ComponentDetail";
 import { relativeLuminance } from "../../lib/wcag";
 import { sanitizeHex } from "../../lib/hexInput";
+import { relabelPalette } from "../../lib/generatePalette";
 import { applySavedCurve as applyCurvePreview, realizeCurvePreview } from "../../lib/savedCurves";
 import { curveOverrideCount, linkedPalettesForCurve } from "../../lib/projectSelectors";
 import { toast } from "sonner";
@@ -85,15 +85,96 @@ function CompactBgInput({ value, label, onCommit }: {
 
 // ── Color table (expanded + collapsed) ───────────────────────────────────────
 
-function ColorTable({ palettes, collapsed, onSelectPalette, onSelectAndOpenStep, paletteRefs, highlightedPaletteIds }: {
+function EditableColumnLabel({ index, label, previous, next, onChange }: {
+  index: number
+  label: number
+  previous: number
+  next?: number
+  onChange: (value: number) => void
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  const editing = draft !== null;
+  const name = `Edit column ${index + 1} label`;
+
+  useEffect(() => {
+    if (!editing && restoreFocus.current) {
+      buttonRef.current?.focus();
+      restoreFocus.current = false;
+    }
+  }, [editing]);
+
+  function finishEditing(keyboard: boolean, input: HTMLInputElement) {
+    const value = Number(input.value);
+    if (value > previous && value <= Number.MAX_SAFE_INTEGER && (next === undefined || value < next)) {
+      if (value !== label) onChange(value);
+    } else {
+      const message = next === undefined ? `Enter a label greater than ${previous}.` : `Enter a label between ${previous} and ${next}.`;
+      if (keyboard) {
+        input.setCustomValidity(message);
+        input.reportValidity();
+        return;
+      }
+      toast.error(message);
+    }
+    restoreFocus.current = keyboard;
+    setDraft(null);
+  }
+
+  if (!editing) {
+    return (
+      <button
+        ref={buttonRef}
+        type="button"
+        aria-label={`${name} (currently ${label})`}
+        className="w-full truncate rounded py-2 hover:bg-surface-neutral-subtle-hover hover:text-fg-base dark:hover:bg-surface-neutral-subtle-hover-dark dark:hover:text-fg-base-dark"
+        onClick={() => setDraft(String(label))}
+      >
+        {label}
+      </button>
+    );
+  }
+
+  return (
+    <input
+      autoFocus
+      aria-label={name}
+      type="number"
+      step="any"
+      value={draft}
+      className="w-full rounded border border-bd-base bg-surface-base py-[7px] text-center text-fg-base [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none dark:border-bd-base-dark dark:bg-surface-base-dark dark:text-fg-base-dark"
+      onFocus={(event) => event.currentTarget.select()}
+      onChange={(event) => {
+        event.currentTarget.setCustomValidity("");
+        setDraft(event.currentTarget.value);
+      }}
+      onBlur={(event) => finishEditing(false, event.currentTarget)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          finishEditing(true, event.currentTarget);
+        } else if (event.key === "Escape") {
+          event.preventDefault();
+          restoreFocus.current = true;
+          setDraft(null);
+        }
+      }}
+    />
+  );
+}
+
+function ColorTable({ palettes, collapsed, onSelectPalette, onSelectAndOpenStep, onEditLabel, paletteRefs, highlightedPaletteIds }: {
   palettes: Palette[]
   collapsed: boolean
   onSelectPalette: (id: string) => void
   onSelectAndOpenStep: (paletteId: string, stepLabel: number) => void
+  onEditLabel?: (labels: number[]) => void
   paletteRefs: React.MutableRefObject<Map<string, HTMLDivElement>>
   highlightedPaletteIds?: Set<string>
 }) {
   const columnLabels = palettes[0] ? getActiveSteps(palettes[0]).map((s) => s.label) : [];
+  const minWidth = `calc(9rem + ${columnLabels.length * 2.25}rem)`;
 
   function attachRef(el: HTMLDivElement | null, paletteId: string) {
     if (el) paletteRefs.current.set(paletteId, el);
@@ -133,14 +214,22 @@ function ColorTable({ palettes, collapsed, onSelectPalette, onSelectAndOpenStep,
   return (
     <div className="flex-1 overflow-auto">
       {/* Sticky header row */}
-      <div className="flex sticky top-0 z-10 bg-surface-page dark:bg-surface-page-dark border-b border-bd-base dark:border-bd-base-dark">
+      <div className="flex sticky top-0 z-10 bg-surface-page dark:bg-surface-page-dark border-b border-bd-base dark:border-bd-base-dark" style={{ minWidth }}>
         <div className="w-36 flex-shrink-0" />
-        {columnLabels.map((label) => (
+        {columnLabels.map((label, index) => (
           <div
-            key={label}
-            className="flex-1 py-2 text-center text-[10px] font-mono text-fg-placeholder dark:text-fg-placeholder-dark select-none"
+            key={index}
+            className="min-w-0 flex-1 text-center text-[10px] font-mono text-fg-placeholder dark:text-fg-placeholder-dark"
           >
-            {label}
+            {onEditLabel && index > 0 ? (
+              <EditableColumnLabel
+                index={index}
+                label={label}
+                previous={columnLabels[index - 1]!}
+                next={columnLabels[index + 1]}
+                onChange={(value) => onEditLabel(columnLabels.map((current, position) => position === index ? value : current))}
+              />
+            ) : <span className="block truncate py-2 select-none">{label}</span>}
           </div>
         ))}
       </div>
@@ -153,6 +242,7 @@ function ColorTable({ palettes, collapsed, onSelectPalette, onSelectAndOpenStep,
             key={palette.id}
             ref={(el) => attachRef(el, palette.id)}
             className={`flex items-stretch border-b border-bd-base dark:border-bd-base-dark group ${highlightedPaletteIds?.has(palette.id) ? 'ring-2 ring-inset ring-fg-base/30 dark:ring-fg-base-dark/40' : ''}`}
+            style={{ minWidth }}
             aria-label={highlightedPaletteIds?.has(palette.id) ? `${palette.name}, affected by shared curve edit` : palette.name}
           >
             {/* Name cell */}
@@ -172,12 +262,12 @@ function ColorTable({ palettes, collapsed, onSelectPalette, onSelectAndOpenStep,
               return (
                 <div
                   key={step.label}
-                  className="flex-1 cursor-pointer relative flex items-end justify-center pb-1.5 group/cell"
+                  className="min-w-0 flex-1 cursor-pointer relative flex items-end justify-center pb-1.5 group/cell"
                   style={{ backgroundColor: step.hex, height: 44 }}
                   onClick={() => onSelectAndOpenStep(palette.id, step.label)}
                 >
                   <span
-                    className="text-[9px] font-mono select-none opacity-0 group-hover/cell:opacity-60 transition-opacity"
+                    className="truncate text-[9px] font-mono select-none opacity-0 group-hover/cell:opacity-60 transition-opacity"
                     style={{ color: textColor }}
                   >
                     {step.hex.slice(1).toUpperCase()}
@@ -433,23 +523,44 @@ export function ProjectScreen() {
               ) : (
                 <>
                   {/* Toolbar */}
-                  <div className="flex items-center justify-between px-3 py-2 border-b border-bd-base dark:border-bd-base-dark flex-shrink-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-bd-base dark:border-bd-base-dark flex-shrink-0">
 
                     {/* Label scale selector */}
-                    <div className="flex items-center rounded-md border border-bd-base dark:border-bd-base-dark overflow-hidden">
-                      {(["0-10", "0-100", "0-1000"] as LabelScale[]).map((s) => (
+                    <div role="group" aria-label="Label scale" className="flex items-center rounded-md border border-bd-base dark:border-bd-base-dark overflow-hidden">
+                      {LABEL_SCALE_PRESETS.map((scale) => (
                         <button
-                          key={s}
-                          onClick={() => setLabelScale(s)}
+                          key={scale}
+                          aria-pressed={labelScale === scale}
+                          onClick={() => setLabelScale(scale)}
                           className={`px-2.5 h-7 text-[11px] font-mono transition-colors ${
-                            labelScale === s
+                            labelScale === scale
                               ? "bg-surface-neutral-subtle-active dark:bg-surface-neutral-subtle-active-dark text-fg-base dark:text-fg-base-dark"
                               : "text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-subtle-dark"
                           }`}
                         >
-                          {s}
+                          {scale.replace("-", "–")}
                         </button>
                       ))}
+                      <button
+                        aria-pressed={typeof labelScale === "object"}
+                        title="Edit the column labels in the table"
+                        onClick={() => {
+                          setTableCollapsed(false);
+                          if (typeof labelScale === "object") return;
+                          const labels = getActiveSteps(relabelPalette(palettes[0]!, labelScale)).map((step) => step.label);
+                          const end = labels[labels.length - 1];
+                          setLabelScale(activeProject?.customLabelScale ?? (end && labels.length > 1
+                            ? { end, labels }
+                            : { end: labelScale === "50-100" ? 100 : 1000 }));
+                        }}
+                        className={`px-2.5 h-7 text-[11px] transition-colors ${
+                          typeof labelScale === "object"
+                            ? "bg-surface-neutral-subtle-active dark:bg-surface-neutral-subtle-active-dark text-fg-base dark:text-fg-base-dark"
+                            : "text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-subtle-dark"
+                        }`}
+                      >
+                        Custom
+                      </button>
                     </div>
 
                     {/* View toggle */}
@@ -477,6 +588,7 @@ export function ProjectScreen() {
                         <IconLayoutGrid size={13} stroke={1.75} />
                       </button>
                     </div>
+
                   </div>
 
                   <ColorTable
@@ -484,6 +596,9 @@ export function ProjectScreen() {
                     collapsed={tableCollapsed}
                     onSelectPalette={handleSelectPalette}
                     onSelectAndOpenStep={handleSelectAndOpenStep}
+                    onEditLabel={typeof labelScale === "object"
+                      ? (labels) => setLabelScale({ end: labels[labels.length - 1]!, labels })
+                      : undefined}
                     paletteRefs={paletteRefs}
                     highlightedPaletteIds={highlightedPaletteIds}
                   />

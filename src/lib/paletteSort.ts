@@ -23,6 +23,12 @@ function getHueGroup(baseHex: string): string {
   return 'Red'
 }
 
+// Keeps the automatic hue order until the user arranges palettes themselves.
+export function addToPaletteOrder(palettes: Palette[], added: Palette): Palette[] {
+  const isAutoSorted = sortPalettes(palettes).every((palette, index) => palette === palettes[index])
+  return isAutoSorted ? sortPalettes([...palettes, added]) : [...palettes, added]
+}
+
 export function sortPalettes(palettes: Palette[]): Palette[] {
   return [...palettes].sort((a, b) => {
     const groupA = HUE_GROUP_ORDER.indexOf(getHueGroup(a.baseHex))

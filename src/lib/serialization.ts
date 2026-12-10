@@ -1,7 +1,8 @@
 import type { Project, Palette, PaletteStep, SavedCurve, CurveSetDefinition, CurveType, CurveCorrectionModes, CurveConstraintStrategy } from '../types/project'
-import { DEFAULT_LIGHTNESS_RANGE } from '../types/project'
+import { DEFAULT_LABEL_SCALE, DEFAULT_LIGHTNESS_RANGE, isValidCustomLabelScale } from '../types/project'
 import { hexToOklch } from './color'
 import { curveValuesFromOklch, migrateLegacyHueCurveValue } from './curveEngine'
+import { relabelProject } from './generatePalette'
 
 export class CorruptedProjectError extends Error {
   constructor(id: string) {
@@ -212,11 +213,12 @@ function migrateProject(project: Project): Project {
     : project.previewMode === 'light'
       ? 'light'
       : project.palettes[0]?.activeMode === 'dark' ? 'dark' : 'light'
-  return {
+  const migrated: Project = {
     ...currentProject,
     curveDataVersion: 2,
     previewMode,
     lightnessRange: project.lightnessRange ?? DEFAULT_LIGHTNESS_RANGE,
+    customLabelScale: isValidCustomLabelScale(project.customLabelScale) ? project.customLabelScale : undefined,
     palettes: (project.palettes as unknown[]).map((palette) => ({
       ...migratePalette(palette, legacyHueEncoding),
       activeMode: previewMode,
@@ -224,6 +226,41 @@ function migrateProject(project: Project): Project {
     savedCurves: migrateSavedCurves(project.savedCurves, legacyHueEncoding),
     curveSets: migrateCurveSets(project.curveSets ?? legacyCurvePresets),
   }
+  const scale: unknown = project.labelScale
+  // Reapply the preset so stored labels match those given to palettes edited later.
+  if (scale === '50-100' || scale === '50-1000') return relabelProject(migrated, scale)
+  if (isValidCustomLabelScale(scale)) return migrated
+
+  const fallback = scale === '0-10' || scale === '0-100' ? '50-100' : DEFAULT_LABEL_SCALE
+  return relabelProject({ ...migrated, labelScale: fallback }, fallback)
+}
+
+export class ProjectImportError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ProjectImportError'
+  }
+}
+
+export const MAX_IMPORT_BYTES = 5 * 1024 * 1024
+
+/**
+ * Reads an exported Kulay JSON file as a new project, so importing never
+ * replaces an existing one. Palette and step ids stay as they are: they only
+ * need to be unique within a project.
+ */
+export function importProjectJson(raw: string): Project {
+  if (raw.length > MAX_IMPORT_BYTES) throw new ProjectImportError('This file is too large to be a Kulay project.')
+  let project: Project
+  try {
+    project = deserializeProject(raw, 'import')
+  } catch {
+    throw new ProjectImportError('This file is not a Kulay project. Export one with Kulay JSON and try again.')
+  }
+  const legacy = project as Project & { savedAt?: unknown }
+  delete legacy.savedAt
+  const now = Date.now()
+  return { ...project, id: crypto.randomUUID(), createdAt: now, updatedAt: now }
 }
 
 export function serializeProject(project: Project): string {

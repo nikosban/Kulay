@@ -141,7 +141,7 @@ export function buildSemanticPaletteProposal(
     project.lightnessRange,
     options,
   )
-  const named = relabelPalette({ ...generated, name: copy.label }, project.lightnessRange, project.labelScale ?? DEFAULT_LABEL_SCALE)
+  const named = relabelPalette({ ...generated, name: copy.label }, project.labelScale ?? DEFAULT_LABEL_SCALE)
   const key = stableHash(JSON.stringify({
     projectId: project.id,
     role,

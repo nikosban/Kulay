@@ -151,15 +151,20 @@ describe('palette generation invariants', () => {
     expect(Math.abs(adjusted[adjusted.length - 1]!.oklch.h - baseline[baseline.length - 1]!.oklch.h)).toBeGreaterThan(5)
   })
 
-  it.each(['0-10', '0-100', '0-1000'] as const)('keeps %s labels unique and inside their range', (scale) => {
-    const palette = generatePalette('#3b82f6', 20, backgrounds, [])
-    const labeled = relabelPalette(palette, { lightest: 0.97, darkest: 0.12 }, scale)
+  it.each([
+    ['50-100', 100],
+    ['50-1000', 1000],
+    [{ end: 51 }, 51],
+    [{ end: 365 }, 365],
+  ] as const)('keeps %s labels unique and inside their range', (scale, end) => {
+    const palette = generatePaletteForMode('#3b82f6', 20, backgrounds, [], 'dark')
+    const labeled = relabelPalette(palette, scale)
     const labels = labeled.modes.light.map((step) => step.label)
-    const max = scale === '0-10' ? 10 : scale === '0-100' ? 100 : 1000
-    expect(labels[0]).toBe(0)
-    expect(labels[labels.length - 1]).toBe(max)
+    expect(labels[0]).toBe(50)
+    expect(labels[labels.length - 1]).toBe(end)
     expect(new Set(labels).size).toBe(labels.length)
-    expect(labels.every((label) => label >= 0 && label <= max)).toBe(true)
+    expect(labels.every((label, index) => index === 0 || label > labels[index - 1]!)).toBe(true)
+    expect(labeled.modes.dark?.map((step) => step.label)).toEqual(labels)
   })
 
   it('keeps edited anchors and stable unique IDs while changing step count', () => {

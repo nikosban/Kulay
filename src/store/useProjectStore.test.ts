@@ -66,7 +66,6 @@ describe('palette mutation sequences', () => {
       libraryProjects: [project],
       isDirty: false,
       pendingDeletion: null,
-      saveBlocked: false,
       curveHistoryPast: [],
       curveHistoryFuture: [],
       curvePreview: null,
@@ -197,13 +196,14 @@ describe('palette mutation sequences', () => {
     const before = useProjectStore.getState().activeProject!
     const proposal = buildSemanticPaletteProposal(before, 'danger', { hue: 345, chroma: 0.16, envelopeExponent: 1.1, lightnessDistribution: 'perceptual' })
 
+    const historyLength = useProjectStore.getState().curveHistoryPast.length
     expect(useProjectStore.getState().applySemanticPaletteProposal(proposal)).toBe(true)
 
     const updated = structuredClone(useProjectStore.getState().activeProject!)
     expect(updated.palettes.some((palette) => palette.id === proposal.palette.id && palette.baseHex === proposal.seedHex)).toBe(true)
     expect(updated.theme?.roleOverrides?.danger).toBe(proposal.palette.id)
     expect(updated.theme!.groups.flatMap((group) => group.tokens).find((token) => token.id === 'surface/danger/strong')!.light?.paletteId).toBe(proposal.palette.id)
-    expect(useProjectStore.getState().curveHistoryPast).toHaveLength(1)
+    expect(useProjectStore.getState().curveHistoryPast).toHaveLength(historyLength + 1)
     const reopened = deserializeProject(serializeProject(updated), updated.id)
     expect(reopened.palettes.find((palette) => palette.id === proposal.palette.id)?.baseHex).toBe(proposal.seedHex)
     expect(reopened.theme?.roleOverrides?.danger).toBe(proposal.palette.id)
@@ -590,7 +590,7 @@ describe('palette mutation sequences', () => {
     const palette = useProjectStore.getState().activeProject!.palettes[0]!
     const setId = useProjectStore.getState().saveCurveSet(palette.id, 'Product ramp')!
     const updated = useProjectStore.getState().activeProject!
-    const curveSet = updated.curveSets?.find((candidate) => candidate.id === setId)!
+    const curveSet = updated.curveSets!.find((candidate) => candidate.id === setId)!
     const updatedPalette = updated.palettes[0]!
 
     expect(updated.savedCurves).toHaveLength(3)

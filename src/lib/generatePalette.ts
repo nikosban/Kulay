@@ -1,5 +1,6 @@
 import type { CurveValues, Palette, PaletteStep, LightnessRange, LabelScale, Project } from '../types/project'
-import { DEFAULT_LIGHTNESS_RANGE, DEFAULT_PRESET, PALETTE_PRESETS } from '../types/project'
+import { DEFAULT_LIGHTNESS_RANGE, DEFAULT_PRESET, LABEL_SCALE_START, PALETTE_PRESETS } from '../types/project'
+import type { TokenRef } from '../types/tokens'
 import { hexToOklch, clampToGamut, oklchToHex } from './color'
 import { computeLightnesses, harmonize } from './harmonize'
 import { contrastRatio } from './wcag'
@@ -426,54 +427,91 @@ export function recalcContrast(
   }
 }
 
-// ── Lightness-based label assignment ─────────────────────────────────────────
+// ── Step label assignment ────────────────────────────────────────────────────
 
-// Each scale snaps to a grid that keeps labels human-readable:
-//   0-10   → integers   (0, 1, 2 … 10)
-//   0-100  → multiples of 5   (0, 5, 10 … 100)
-//   0-1000 → multiples of 50  (0, 50, 100 … 1000)
-const LABEL_SNAP: Record<LabelScale, number> = {
-  '0-10':   1,
-  '0-100':  5,
-  '0-1000': 50,
-}
+export function relabelPalette(palette: Palette, scale: LabelScale): Palette {
+  const end = typeof scale === 'object' ? scale.end : scale === '50-100' ? 100 : 1000
+  const span = end - LABEL_SCALE_START
+  const presetSnap = scale === '50-1000' ? 50 : scale === '50-100' ? 5 : 1
 
-// Derive labels from each step's actual OKLCH lightness mapped into [0, maxVal],
-// snapped to the scale's grid. Labels are derived from light-mode steps and applied
-// to dark-mode steps by index so both modes stay in sync.
-export function relabelPalette(
-  palette: Palette,
-  projectLightnessRange: LightnessRange,
-  scale: LabelScale,
-): Palette {
-  const maxVal  = scale === '0-10' ? 10 : scale === '0-100' ? 100 : 1000
-  const configuredSnap = LABEL_SNAP[scale]
-  void projectLightnessRange
-
-  function buildLabels(steps: PaletteStep[]): number[] {
+  function relabelSteps(steps: PaletteStep[]): PaletteStep[] {
     const intervals = Math.max(1, steps.length - 1)
-    const snap = intervals <= maxVal / configuredSnap
-      ? configuredSnap
-      : maxVal / intervals
-    const decimals = snap < 1 ? Math.min(3, Math.ceil(-Math.log10(snap)) + 1) : 0
-    return steps.map((step, i) => {
-      const position = step.position ?? i / intervals
-      const value = Math.round((position * maxVal) / snap) * snap
-      return Number(value.toFixed(decimals))
+    const manual = typeof scale === 'object' ? scale.labels : undefined
+    if (manual?.length === steps.length) {
+      return steps.map((step, index) => ({ ...step, label: manual[index]! }))
+    }
+
+    if (manual) {
+      // Sample the custom scale at the new column positions when the step count changes.
+      const labels = steps.map((_, index) => {
+        if (index === 0) return LABEL_SCALE_START
+        if (index === intervals) return end
+        const position = (index / intervals) * (manual.length - 1)
+        const left = Math.floor(position)
+        const start = manual[left]!
+        return start + (manual[left + 1]! - start) * (position - left)
+      })
+      const rounded = labels.map((label, index) => index > 0 && index < intervals ? Number(label.toPrecision(15)) : label)
+      const stepLabels = rounded.every((label, index) => index === 0 || label > rounded[index - 1]!) ? rounded : labels
+      return steps.map((step, index) => ({ ...step, label: stepLabels[index]! }))
+    }
+
+    // Whole hundreds keep familiar labels such as 500 on the scale.
+    if (scale === '50-1000' && steps.length <= 11) {
+      return steps.map((step, index) => ({
+        ...step,
+        label: index === 0 ? LABEL_SCALE_START : Math.round((LABEL_SCALE_START + (index / intervals) * span) / 100) * 100,
+      }))
+    }
+
+    // Use a finer grid when the requested range has too few preset slots.
+    const snap = intervals <= span / presetSnap ? presetSnap : intervals <= span ? 1 : 0.001
+    return steps.map((step, index) => {
+      const offset = Math.round((index / intervals) * (span / snap)) * snap
+      return { ...step, label: Number((LABEL_SCALE_START + offset).toFixed(snap < 1 ? 3 : 0)) }
     })
   }
 
-  // Always derive from light mode; apply same indices to dark mode for consistency
-  const labels = buildLabels(palette.modes.light)
   return {
     ...palette,
     modes: {
-      light: palette.modes.light.map((s, i) => ({ ...s, label: labels[i]!, position: i / Math.max(1, labels.length - 1) })),
-      dark: palette.modes.dark
-        ? palette.modes.dark.map((s, i) => ({ ...s, label: labels[i]!, position: i / Math.max(1, labels.length - 1) }))
-        : null,
+      light: relabelSteps(palette.modes.light),
+      dark: palette.modes.dark ? relabelSteps(palette.modes.dark) : null,
     },
   }
+}
+
+export function relabelProject(project: Project, scale: LabelScale): Project {
+  const palettes = project.palettes.map((palette) => relabelPalette(palette, scale))
+
+  function relabelRef(ref: TokenRef | null, mode: 'light' | 'dark'): TokenRef | null {
+    if (!ref) return ref
+    const paletteIndex = project.palettes.findIndex((palette) => palette.id === ref.paletteId)
+    if (paletteIndex < 0) return ref
+    const previous = project.palettes[paletteIndex]!
+    const steps = previous.modes[mode] ?? previous.modes.light
+    const index = steps.findIndex((step) => ref.stepId ? step.id === ref.stepId : step.label === ref.stepLabel)
+    const palette = palettes[paletteIndex]!
+    const step = (palette.modes[mode] ?? palette.modes.light)[index]
+    return step ? { ...ref, stepId: step.id, stepLabel: step.label } : ref
+  }
+
+  const theme = project.theme && {
+    ...project.theme,
+    groups: project.theme.groups.map((group) => ({
+      ...group,
+      tokens: group.tokens.map((token) => ({
+        ...token,
+        light: relabelRef(token.light, 'light'),
+        dark: relabelRef(token.dark, 'dark'),
+      })),
+    })),
+  }
+
+  const customLabelScale = typeof scale === 'object'
+    ? undefined
+    : typeof project.labelScale === 'object' ? project.labelScale : project.customLabelScale
+  return { ...project, labelScale: scale, customLabelScale, palettes, ...(theme && { theme }) }
 }
 
 // ── Legacy Tailwind label normalization (kept for internal use) ───────────────

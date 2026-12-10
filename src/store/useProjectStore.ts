@@ -3,11 +3,12 @@ import { toast } from 'sonner'
 import type { Project, Palette, PaletteStep, LightnessRange, LabelScale, PalettePreset, CurveShapePreset, CurveType, CurveSetDefinition, SavedCurve, CurveCorrectionPoint, CurveConstraintStrategy, CurveValues } from '../types/project'
 import type { TokenRef } from '../types/tokens'
 import { buildRoleOverrides, preserveManualTokenOverrides, suggestTheme, type PaletteRole } from '../lib/tokenSuggest'
-import { DEFAULT_LABEL_SCALE, PALETTE_PRESETS, getActiveSteps } from '../types/project'
+import { DEFAULT_LABEL_SCALE, PALETTE_PRESETS, getActiveSteps, isValidCustomLabelScale } from '../types/project'
 import { createProject } from '../lib/projectFactory'
-import { saveProject, loadProject, deleteProject, listProjectIds, CorruptedProjectError } from '../lib/storage'
-import { sortPalettes } from '../lib/paletteSort'
-import { recalcContrast, regeneratePalette, autoUpdatePalette, generateDarkMode, generateModeSteps, normalizeTailwindLabels, relabelPalette, paletteGenOpts, validateBasePosition } from '../lib/generatePalette'
+import { importProjectJson } from '../lib/serialization'
+import { saveProject, loadProject, deleteProject, listProjectIds } from '../lib/storage'
+import { addToPaletteOrder } from '../lib/paletteSort'
+import { recalcContrast, regeneratePalette, autoUpdatePalette, generateDarkMode, generateModeSteps, normalizeTailwindLabels, relabelPalette, relabelProject, paletteGenOpts, validateBasePosition } from '../lib/generatePalette'
 import { adjustStepForWcagTarget } from '../lib/wcagTarget'
 import { hexToOklch } from '../lib/color'
 import { inferPaletteName } from '../lib/paletteName'
@@ -19,11 +20,7 @@ import type { StructuralProjectPlan } from '../lib/structuralChangePlanner'
 import type { SemanticPaletteProposal } from '../lib/semanticPaletteProposal'
 
 function applyProjectLabels(palette: Palette, project: Project): Palette {
-  return relabelPalette(
-    palette,
-    paletteGenOpts(palette, project).lRange,
-    project.labelScale ?? DEFAULT_LABEL_SCALE,
-  )
+  return relabelPalette(palette, project.labelScale ?? DEFAULT_LABEL_SCALE)
 }
 
 function countLockedLost(palettes: Palette[], newStepCount: number): number {
@@ -56,7 +53,7 @@ interface PendingDeletion {
 type CurveEditHistoryEntry =
   | { kind: 'curve'; before: SavedCurve; after: SavedCurve }
   | { kind: 'palette'; before: Palette; after: Palette }
-  | { kind: 'project'; before: Project; after: Project }
+  | { kind: 'project'; before: Project; after: Project; recordedAt?: number }
 
 interface ProjectStore {
   libraryProjects: Project[]
@@ -65,7 +62,6 @@ interface ProjectStore {
   lastSavedAt: number | null
   corruptedCount: number
   pendingDeletion: PendingDeletion | null
-  saveBlocked: boolean
   curveHistoryPast: CurveEditHistoryEntry[]
   curveHistoryFuture: CurveEditHistoryEntry[]
   curvePreview: SavedCurve | null
@@ -76,6 +72,7 @@ interface ProjectStore {
   openProject: (id: string) => void
   closeProject: () => void
   createNewProject: (initialPalettes?: Palette[]) => Project
+  importProject: (raw: string) => Project
   renameLibraryProject: (id: string, name: string) => void
   removeProject: (id: string) => void
   updateProjectName: (name: string) => void
@@ -390,6 +387,34 @@ function appendCurveHistory(history: CurveEditHistoryEntry[], entry: CurveEditHi
   return [...history, entry].slice(-50)
 }
 
+const EDIT_COALESCE_MS = 500
+
+function hasContentChange(before: Project, after: Project): boolean {
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]) as Set<keyof Project>
+  keys.delete('updatedAt')
+  return [...keys].some((key) => before[key] !== after[key])
+}
+
+// Undo restores snapshots, so any edit missing from the history would be erased by it.
+function withRecordedEdit(state: ProjectStore, patch: Partial<ProjectStore>): Partial<ProjectStore> {
+  const before = state.activeProject
+  const after = patch.activeProject
+  if (!before || !after || before.id !== after.id || patch.curveHistoryPast || !hasContentChange(before, after)) return patch
+  const recordedAt = Date.now()
+  const past = state.curveHistoryPast
+  const last = past[past.length - 1]
+  // Slider drags emit many edits; treat a rapid burst as one undo step.
+  const continuesBurst = last?.kind === 'project' && last.recordedAt !== undefined
+    && recordedAt - last.recordedAt < EDIT_COALESCE_MS && state.curveHistoryFuture.length === 0
+  return {
+    ...patch,
+    curveHistoryPast: continuesBurst
+      ? [...past.slice(0, -1), { ...last, after, recordedAt }]
+      : appendCurveHistory(past, { kind: 'project', before, after, recordedAt }),
+    curveHistoryFuture: [],
+  }
+}
+
 function semanticProposalError(project: Project, proposal: SemanticPaletteProposal): string | null {
   if (proposal.sourceProjectId !== project.id || proposal.sourceUpdatedAt !== project.updatedAt) {
     return 'The project changed after this proposal was created. Generate a fresh suggestion.'
@@ -408,14 +433,22 @@ function semanticProposalError(project: Project, proposal: SemanticPalettePropos
   return null
 }
 
-export const useProjectStore = create<ProjectStore>((set, get) => ({
+export const useProjectStore = create<ProjectStore>((rawSet, get) => {
+  const set = (partial: Partial<ProjectStore> | ((state: ProjectStore) => Partial<ProjectStore>)) =>
+    rawSet((state) => withRecordedEdit(state, typeof partial === 'function' ? partial(state) : partial))
+
+  function cancelPendingDeletion() {
+    if (deletionTimer) { clearTimeout(deletionTimer); deletionTimer = null }
+    return { pendingDeletion: null }
+  }
+
+  return {
   libraryProjects: [],
   activeProject: null,
   isDirty: false,
   lastSavedAt: null,
   corruptedCount: 0,
   pendingDeletion: null,
-  saveBlocked: false,
   curveHistoryPast: [],
   curveHistoryFuture: [],
   curvePreview: null,
@@ -429,11 +462,8 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     for (const id of ids) {
       try {
         projects.push(loadProject(id))
-      } catch (e) {
-        if (e instanceof CorruptedProjectError) {
-          deleteProject(id)
-          corruptedCount++
-        }
+      } catch {
+        corruptedCount++
       }
     }
     projects.sort((a, b) => b.createdAt - a.createdAt)
@@ -445,18 +475,42 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       const project = loadProject(id)
       set({ activeProject: project, isDirty: false, lastSavedAt: project.updatedAt, curveHistoryPast: [], curveHistoryFuture: [], curvePreview: null, curvePreviewKind: null })
     } catch {
-      deleteProject(id)
-      set((s) => ({ libraryProjects: s.libraryProjects.filter((p) => p.id !== id) }))
+      toast.error('This project could not be opened. Its saved data has not been changed.')
     }
   },
 
   closeProject: () => {
+    const { activeProject, isDirty } = get()
+    if (activeProject && isDirty) {
+      try {
+        const saved = loadProject(activeProject.id)
+        set((s) => ({ libraryProjects: patchLibrary(s.libraryProjects, saved) }))
+      } catch {
+        // Nothing readable is stored, so keep the in-memory copy listed.
+      }
+    }
     if (deletionTimer) { clearTimeout(deletionTimer); deletionTimer = null }
-    set({ activeProject: null, isDirty: false, lastSavedAt: null, pendingDeletion: null, saveBlocked: false, curveHistoryPast: [], curveHistoryFuture: [], curvePreview: null, curvePreviewKind: null })
+    set({ activeProject: null, isDirty: false, lastSavedAt: null, pendingDeletion: null, curveHistoryPast: [], curveHistoryFuture: [], curvePreview: null, curvePreviewKind: null })
   },
 
   createNewProject: (initialPalettes?: Palette[]) => {
     const project = createProject(initialPalettes)
+    saveProject(project)
+    set((s) => ({
+      libraryProjects: [project, ...s.libraryProjects],
+      activeProject: project,
+      isDirty: false,
+      lastSavedAt: project.createdAt,
+      curveHistoryPast: [],
+      curveHistoryFuture: [],
+      curvePreview: null,
+      curvePreviewKind: null,
+    }))
+    return project
+  },
+
+  importProject: (raw: string) => {
+    const project = importProjectJson(raw)
     saveProject(project)
     set((s) => ({
       libraryProjects: [project, ...s.libraryProjects],
@@ -505,18 +559,13 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       toast.error(`Maximum of ${MAX_PALETTES} palettes reached.`)
       return
     }
-    const scale = activeProject.labelScale ?? DEFAULT_LABEL_SCALE
     let modeReady = palette
     if (activeProject.previewMode === 'dark' && palette.modes.dark === null) {
       const { opts, lRange } = paletteGenOpts(palette, activeProject)
       modeReady = generateDarkMode(palette, activeProject.backgrounds, lRange, opts)
     }
-    const labeled = relabelPalette(
-      { ...modeReady, activeMode: activeProject.previewMode },
-      activeProject.lightnessRange,
-      scale,
-    )
-    const palettes = sortPalettes([...activeProject.palettes, labeled])
+    const labeled = applyProjectLabels({ ...modeReady, activeMode: activeProject.previewMode }, activeProject)
+    const palettes = addToPaletteOrder(activeProject.palettes, labeled)
     const updated = { ...activeProject, palettes, updatedAt: Date.now() }
     set((s) => ({ activeProject: updated, isDirty: true, lastDomainError: null, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
   },
@@ -560,7 +609,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     set((s) => ({
       activeProject: updated,
       pendingDeletion: { palette, index },
-      saveBlocked: true,
+      isDirty: true,
       libraryProjects: patchLibrary(s.libraryProjects, updated),
     }))
     deletionTimer = setTimeout(() => { get().commitDeletion() }, 10_000)
@@ -570,19 +619,20 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     const { activeProject, pendingDeletion } = get()
     if (!activeProject || !pendingDeletion) return
     if (deletionTimer) { clearTimeout(deletionTimer); deletionTimer = null }
-    const palettes = sortPalettes([...activeProject.palettes, pendingDeletion.palette])
+    const palettes = [...activeProject.palettes]
+    palettes.splice(pendingDeletion.index, 0, pendingDeletion.palette)
     const updated = { ...activeProject, palettes, updatedAt: Date.now() }
     set((s) => ({
       activeProject: updated,
       pendingDeletion: null,
-      saveBlocked: false,
+      isDirty: true,
       libraryProjects: patchLibrary(s.libraryProjects, updated),
     }))
   },
 
   commitDeletion: () => {
     deletionTimer = null
-    set({ pendingDeletion: null, saveBlocked: false, isDirty: true })
+    set({ pendingDeletion: null })
   },
 
   updateProjectStepCount: (count: number) => {
@@ -997,6 +1047,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       libraryProjects: patchLibrary(state.libraryProjects, updated),
       curveHistoryPast: state.curveHistoryPast.slice(0, -1),
       curveHistoryFuture: [...state.curveHistoryFuture, entry],
+      ...cancelPendingDeletion(),
       curvePreview: null,
       curvePreviewKind: null,
     }))
@@ -1013,6 +1064,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
       libraryProjects: patchLibrary(state.libraryProjects, updated),
       curveHistoryPast: appendCurveHistory(state.curveHistoryPast, entry),
       curveHistoryFuture: state.curveHistoryFuture.slice(0, -1),
+      ...cancelPendingDeletion(),
       curvePreview: null,
       curvePreviewKind: null,
     }))
@@ -1149,23 +1201,6 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     const rightStep = rightStepId !== null ? (steps.find((s) => s.id === rightStepId) ?? null) : null
     if (!leftStep && !rightStep) return
 
-    // Compute the new label position
-    let newLabel: number
-    if (leftStep && rightStep) {
-      newLabel = Math.round((leftStep.label + rightStep.label) / 2)
-    } else if (leftStep) {
-      const prevIdx = steps.indexOf(leftStep) - 1
-      const spacing = prevIdx >= 0 ? leftStep.label - steps[prevIdx]!.label : leftStep.label
-      newLabel = leftStep.label + Math.round(spacing / 2)
-    } else {
-      const rightIdx = steps.indexOf(rightStep!)
-      const nextIdx = rightIdx + 1
-      const spacing = nextIdx < steps.length ? steps[nextIdx]!.label - rightStep!.label : rightStep!.label
-      newLabel = rightStep!.label - Math.round(spacing / 2)
-      if (newLabel < 0) newLabel = Math.round(rightStep!.label / 2)
-    }
-    if (steps.some((s) => s.label === newLabel)) return
-
     // Generate n+1 fresh steps from this palette's effective curve and find
     // the step closest to the requested insertion position.
     const mode = palette.activeMode
@@ -1196,7 +1231,7 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
     const newStep: PaletteStep = {
       id: crypto.randomUUID(),
       position: freshColor.position,
-      label: newLabel,
+      label: 0, // replaced by applyProjectLabels below
       hex: freshColor.hex,
       isBase: false,
       locked: false,
@@ -1207,9 +1242,10 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
         onDark: contrastRatio(freshColor.hex, activeProject.backgrounds.dark),
       },
     }
-    const withStep = updateActiveSteps(palette, (ss) =>
-      [...ss, newStep].sort((a, b) => a.label - b.label),
-    )
+    const withStep = updateActiveSteps(palette, (ss) => {
+      const index = leftStep ? ss.indexOf(leftStep) + 1 : ss.indexOf(rightStep!)
+      return [...ss.slice(0, index), newStep, ...ss.slice(index)]
+    })
     const updatedPalette = materializeBoundCurves(
       applyProjectLabels(regeneratePalette(withStep, steps.length + 1, activeProject.backgrounds, lRange, opts), activeProject),
       activeProject,
@@ -1416,23 +1452,28 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
 
     try {
       const palette = { ...proposal.palette, name: proposal.roleLabel, activeMode: activeProject.previewMode }
-      const palettes = sortPalettes([...activeProject.palettes, palette])
+      const palettes = addToPaletteOrder(activeProject.palettes, palette)
       const overrides = { ...buildRoleOverrides(activeProject.theme, palettes), [proposal.role]: palette.id }
       const { theme: suggested } = suggestTheme(palettes, overrides)
       const theme = preserveManualTokenOverrides(suggested, activeProject.theme)
       theme.roleOverrides = overrides
       const updated: Project = { ...activeProject, palettes, theme, updatedAt: Date.now() }
 
+      const entry: CurveEditHistoryEntry = { kind: 'project', before: activeProject, after: updated }
       set((state) => ({
         activeProject: updated,
         isDirty: true,
         lastDomainError: null,
         libraryProjects: patchLibrary(state.libraryProjects, updated),
-        curveHistoryPast: appendCurveHistory(state.curveHistoryPast, { kind: 'project', before: activeProject, after: updated }),
+        curveHistoryPast: appendCurveHistory(state.curveHistoryPast, entry),
         curveHistoryFuture: [],
       }))
       toast.success(`${proposal.roleLabel} palette added and ${proposal.affectedTokenIds.length} tokens synced.`, {
-        action: { label: 'Undo', onClick: () => get().undoCurveEdit() },
+        action: { label: 'Undo', onClick: () => {
+          const past = get().curveHistoryPast
+          if (past[past.length - 1] === entry) get().undoCurveEdit()
+          else toast.error('Newer changes were made, so this can no longer be undone from here.')
+        } },
       })
       return true
     } catch {
@@ -1492,13 +1533,34 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   },
 
   setLabelScale: (scale: LabelScale) => {
-    const { activeProject } = get()
-    if (!activeProject) return
-    const palettes = activeProject.palettes.map((p) =>
-      relabelPalette(p, activeProject.lightnessRange, scale)
-    )
-    const updated = { ...activeProject, labelScale: scale, palettes, updatedAt: Date.now() }
-    set((s) => ({ activeProject: updated, isDirty: true, libraryProjects: patchLibrary(s.libraryProjects, updated) }))
+    const { activeProject, pendingDeletion } = get()
+    if (!activeProject || (typeof scale === 'object' && !isValidCustomLabelScale(scale))) return
+
+    function relabelHistory(entry: CurveEditHistoryEntry): CurveEditHistoryEntry {
+      if (entry.kind === 'palette') {
+        return { ...entry, before: relabelPalette(entry.before, scale), after: relabelPalette(entry.after, scale) }
+      }
+      if (entry.kind === 'project') {
+        return { ...entry, before: relabelProject(entry.before, scale), after: relabelProject(entry.after, scale) }
+      }
+      return entry
+    }
+
+    const palettes = pendingDeletion ? [...activeProject.palettes, pendingDeletion.palette] : activeProject.palettes
+    const relabeled = relabelProject({ ...activeProject, palettes }, scale)
+    const updated = {
+      ...relabeled,
+      palettes: pendingDeletion ? relabeled.palettes.slice(0, -1) : relabeled.palettes,
+      updatedAt: Date.now(),
+    }
+    set((s) => ({
+      activeProject: updated,
+      isDirty: true,
+      libraryProjects: patchLibrary(s.libraryProjects, updated),
+      curveHistoryPast: s.curveHistoryPast.map(relabelHistory),
+      curveHistoryFuture: s.curveHistoryFuture.map(relabelHistory),
+      pendingDeletion: pendingDeletion ? { ...pendingDeletion, palette: relabeled.palettes[palettes.length - 1]! } : null,
+    }))
   },
 
   updateLightnessRange: (lRange: LightnessRange) => {
@@ -1560,26 +1622,18 @@ export const useProjectStore = create<ProjectStore>((set, get) => ({
   markSaved: (timestamp: number) => {
     const { activeProject } = get()
     if (!activeProject) return
-    const updated = { ...activeProject, updatedAt: timestamp }
     set((s) => ({
-      activeProject: updated,
       isDirty: false,
       lastSavedAt: timestamp,
-      libraryProjects: patchLibrary(s.libraryProjects, updated),
+      libraryProjects: patchLibrary(s.libraryProjects, activeProject),
     }))
   },
 
   saveNow: () => {
     const { activeProject } = get()
     if (!activeProject) return
-    const timestamp = Date.now()
-    const updated = { ...activeProject, updatedAt: timestamp }
-    saveProject(updated)
-    set((s) => ({
-      activeProject: updated,
-      isDirty: false,
-      lastSavedAt: timestamp,
-      libraryProjects: patchLibrary(s.libraryProjects, updated),
-    }))
+    saveProject(activeProject)
+    get().markSaved(Date.now())
   },
-}))
+  }
+})
