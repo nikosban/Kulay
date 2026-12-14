@@ -17,6 +17,7 @@ import {
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { useProjectStore } from '../../store/useProjectStore'
+import { Button } from '../../ui'
 import type { Palette } from '../../types/project'
 import { getActiveSteps } from '../../types/project'
 import { generatePaletteForMode, validateBasePosition, type GenOpts } from '../../lib/generatePalette'
@@ -93,13 +94,13 @@ function SortablePaletteRow({
       </div>
 
       <div className="w-0 overflow-hidden group-hover:w-6 transition-[width] duration-150 ease-in flex-shrink-0">
-        <button
+        <Button
           onClick={onDelete}
           title="Delete palette"
-          className="w-6 h-6 flex items-center justify-center rounded text-fg-placeholder hover:text-fg-danger hover:bg-surface-danger-subtle-rest transition-colors"
+          variant="quiet" size="2xs" iconOnly destructive
         >
           <IconTrash size={12} stroke={1.75} />
-        </button>
+        </Button>
       </div>
     </div>
   )

@@ -5,6 +5,7 @@ import { useProjectStore } from '../../store/useProjectStore'
 import { useTheme } from '../../contexts/ThemeContext'
 import { ProjectCard } from './ProjectCard'
 import { ThemeToggle } from '../ui/ThemeToggle'
+import { Button } from '../../ui'
 import { KulayLogo } from '../ui/KulayLogo'
 import { NewProjectModal } from './NewProjectModal'
 import { ConfirmDeleteProjectModal } from '../ui/ConfirmDeleteProjectModal'
@@ -57,18 +58,18 @@ export function LibraryScreen() {
               event.target.value = ''
             }}
           />
-          <button
+          <Button
             onClick={() => fileInputRef.current?.click()}
-            className="rounded-lg border border-bd-base text-fg-subtle text-sm font-medium px-4 py-2 hover:bg-surface-neutral-subtle-hover transition-colors"
+            variant="secondary"
           >
             Import
-          </button>
-          <button
+          </Button>
+          <Button
             onClick={() => setShowModal(true)}
-            className="rounded-lg bg-surface-neutral-strong-rest text-fg-inverted text-sm font-medium px-4 py-2 hover:bg-surface-neutral-strong-hover transition-colors"
+            variant="primary"
           >
             New Project
-          </button>
+          </Button>
         </div>
       </header>
 
@@ -76,12 +77,12 @@ export function LibraryScreen() {
         {libraryProjects.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 text-center">
             <p className="text-fg-placeholder text-sm mb-4">No projects yet.</p>
-            <button
+            <Button
               onClick={() => setShowModal(true)}
-              className="rounded-lg bg-surface-neutral-strong-rest text-fg-inverted text-sm font-medium px-4 py-2 hover:bg-surface-neutral-strong-hover transition-colors"
+              variant="primary"
             >
               Create your first project
-            </button>
+            </Button>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">

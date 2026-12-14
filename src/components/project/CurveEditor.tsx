@@ -6,6 +6,8 @@ import { getActiveSteps } from '../../types/project'
 import { constrainCurveStepValue, curveDisplayValue, curvePlotValue, isCurveChannelEditable, type CurveChannel } from '../../lib/curveChart'
 import { curveSemanticPosition, sampleCurveCorrection } from '../../lib/savedCurves'
 import { editCurveIntent, HUE_OFFSET_RANGE, renderCurveValues } from '../../lib/curveEngine'
+import { Button, Select } from '../../ui'
+import { CURVE_STRATEGY_OPTIONS } from './curveStrategyOptions'
 
 const VIEW_WIDTH = 1000
 const VIEW_HEIGHT = 600
@@ -177,18 +179,15 @@ export function CurveEditor({ palette, onUpdateCurveStep, onUpdateCurveStrategy,
                   <span className={`block rounded-full bg-current transition-all ${visible[channel.key] ? 'w-1.5 h-1.5' : 'w-1 h-1'}`} />
                   {channel.label}
                 </button>
-                <select
+                <Select
+                  size="xs"
                   aria-label={`${channel.label} constraint`}
                   title={`${channel.label} constraint strategy`}
                   value={palette.curveStrategies?.[channel.key] ?? 'free'}
                   onChange={(event) => onUpdateCurveStrategy(palette.id, channel.key, event.target.value as CurveConstraintStrategy)}
-                  className="h-6 max-w-[80px] rounded border border-bd-base bg-surface-base px-1 text-[10px] text-fg-base"
-                >
-                  <option value="free">Free</option>
-                  <option value="monotonic">Monotonic</option>
-                  <option value="smooth">Smooth</option>
-                  <option value="anchored">Anchored</option>
-                </select>
+                  className="max-w-[80px]"
+                  options={CURVE_STRATEGY_OPTIONS}
+                />
               </span>
             ))}
           </div>
@@ -198,25 +197,23 @@ export function CurveEditor({ palette, onUpdateCurveStep, onUpdateCurveStrategy,
           <div className="flex min-w-0 flex-wrap items-center gap-1" role="group" aria-label={`${totalOverrideCount} local overrides`}>
             <span className="px-2 text-[11px] font-medium">Local overrides · {totalOverrideCount}</span>
             {CHANNELS.filter((channel) => overrideCounts[channel.key] > 0).map((channel) => (
-              <button
+              <Button
                 key={channel.key}
-                type="button"
                 title={`Clear ${channel.label} overrides in Light and Dark modes`}
                 aria-label={`Clear ${channel.label} overrides`}
                 onClick={() => onClearOverrides?.(palette.id, channel.key)}
-                className="h-7 rounded px-2 text-[10px] text-fg-muted hover:bg-surface-neutral-subtle-hover hover:text-fg-base"
+                variant="ghost" size="xs"
               >
                 {channel.label} · {overrideCounts[channel.key]}
-              </button>
+              </Button>
             ))}
-            <button
-              type="button"
+            <Button
               title="Clear all local overrides in Light and Dark modes"
               onClick={() => onClearAllOverrides?.(palette.id)}
-              className="h-7 rounded px-2 text-[10px] font-medium text-fg-muted hover:bg-surface-neutral-subtle-hover hover:text-fg-base"
+              variant="ghost" size="xs"
             >
               Clear all
-            </button>
+            </Button>
           </div>
         )}
       </header>

@@ -4,6 +4,7 @@ import { IconChevronDown, IconChevronRight, IconPencil, IconTrash, IconLock, Ico
 import type { CurveType, Palette, PaletteStep, PalettePreset } from '../../types/project'
 import { DEFAULT_LIGHTNESS_RANGE, DEFAULT_PRESET, PALETTE_PRESETS, getActiveSteps } from '../../types/project'
 import { useProjectStore } from '../../store/useProjectStore'
+import { Button, SegmentedControl } from '../../ui'
 import { contrastRatio, wcagLabel, relativeLuminance } from '../../lib/wcag'
 import { parseColorInput } from '../../lib/colorInput'
 import { parseCurveInputValue } from '../../lib/curveChart'
@@ -14,6 +15,11 @@ const CURVE_CHANNELS: Array<{ type: CurveType; label: string }> = [
   { type: 'chroma', label: 'Chroma' },
   { type: 'hue', label: 'Hue' },
 ]
+
+const DISTRIBUTION_OPTIONS = [
+  { value: 'linear', label: <span className="capitalize">linear</span> },
+  { value: 'perceptual', label: <span className="capitalize">perceptual</span> },
+] as const
 
 interface Props {
   palette: Palette
@@ -73,10 +79,10 @@ function CopyButton({ text }: { text: string }) {
       .catch(() => toast.error('Copy failed — try selecting and copying manually'))
   }
   return (
-    <button
+    <Button
       onClick={copy}
       title="Copy"
-      className="w-7 h-7 flex items-center justify-center rounded text-fg-placeholder hover:text-fg-muted dark:hover:text-fg-subtle hover:bg-surface-neutral-subtle-active transition-colors flex-shrink-0"
+      variant="quiet" size="xs" iconOnly className="flex-shrink-0"
     >
       {copied ? (
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
@@ -88,7 +94,7 @@ function CopyButton({ text }: { text: string }) {
           <path d="M10.5 5.5V4.5C10.5 3.95 10.05 3.5 9.5 3.5H4.5C3.95 3.5 3.5 3.95 3.5 4.5V9.5C3.5 10.05 3.95 10.5 4.5 10.5H5.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
         </svg>
       )}
-    </button>
+    </Button>
   )
 }
 
@@ -351,14 +357,14 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
             />
           </button>
         )}
-        <button
+        <Button
           onClick={onClose}
           title="Collapse inspector"
           aria-label="Collapse inspector"
-          className="w-7 h-7 flex items-center justify-center rounded text-fg-placeholder hover:text-fg-subtle hover:bg-surface-neutral-subtle-active transition-colors flex-shrink-0"
+          variant="quiet" size="xs" iconOnly className="flex-shrink-0"
         >
           <IconChevronRight size={14} stroke={1.75} />
-        </button>
+        </Button>
       </div>
 
       {curveTools}
@@ -371,14 +377,13 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
           </p>
           <div className="flex flex-wrap gap-1">
             {localOverrideChannels.map(({ type, label }) => (
-              <button
+              <Button
                 key={type}
-                type="button"
                 onClick={() => resetCurveOverridePoint(palette.id, step.id, type)}
-                className="rounded-md border border-bd-base px-2 py-1 text-[10px] text-fg-muted hover:border-bd-hover hover:text-fg-base"
+                variant="outline" size="xs"
               >
                 Reset {label} point
-              </button>
+              </Button>
             ))}
           </div>
         </section>
@@ -529,21 +534,13 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
                 onCommit={(value) => updatePaletteCurve(palette.id, { darkHueShift: value })}
               />
             </div>
-            <div className="flex items-center rounded-md border border-bd-base overflow-hidden">
-              {(['linear', 'perceptual'] as const).map((val) => (
-                <button
-                  key={val}
-                  onClick={() => updatePaletteLightnessDistribution(palette.id, val)}
-                  className={`flex-1 py-1 text-[10px] capitalize transition-colors ${
-                    effectiveDist === val
-                      ? 'bg-surface-neutral-subtle-active text-fg-base font-medium'
-                      : 'text-fg-placeholder hover:text-fg-subtle'
-                  }`}
-                >
-                  {val}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              aria-label="Lightness distribution"
+              fullWidth
+              options={DISTRIBUTION_OPTIONS}
+              value={effectiveDist}
+              onChange={(val) => updatePaletteLightnessDistribution(palette.id, val)}
+            />
           </div>
         </>)}
       </div>
@@ -562,17 +559,17 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
           <div className="flex items-center gap-1.5">
             <span className="text-[11px] font-medium text-fg-muted dark:text-fg-subtle">{stepName}</span>
             {step.isBase && <span className="text-[9px] text-fg-placeholder">Base</span>}
-            <button
+            <Button
               onClick={() => step.locked ? unlockStep(palette.id, step.id) : lockStep(palette.id, step.id)}
               title={step.locked ? 'Unlock step' : 'Lock step'}
               aria-label={step.locked ? 'Unlock step' : 'Lock step'}
-              className="w-5 h-5 flex items-center justify-center rounded text-fg-placeholder hover:text-fg-muted hover:bg-surface-neutral-subtle-active transition-colors"
+              variant="quiet" size="2xs" iconOnly
             >
               {step.locked
                 ? <IconLock size={11} stroke={1.75} />
                 : <IconLockOpen size={11} stroke={1.75} />
               }
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -580,21 +577,21 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
         <div className="w-full h-24 rounded-lg flex-shrink-0" style={{ backgroundColor: step.hex }} />
 
         <div className="flex items-center gap-1.5">
-          <button
+          <Button
             onClick={() => recalibratePaletteToStep(palette.id, step.id)}
-            className="flex-1 flex items-center justify-center text-xs py-1.5 rounded-lg border border-bd-base text-fg-muted hover:border-bd-strong hover:text-fg-base bg-surface-control transition-colors"
+            size="sm" className="flex-1"
           >
             Recalibrate
-          </button>
-          <button
+          </Button>
+          <Button
             onClick={() => { deleteStep(palette.id, step.id); onClose() }}
             disabled={!canDelete}
             title="Delete step"
             aria-label="Delete step"
-            className="w-8 h-8 flex items-center justify-center rounded-lg border border-bd-base text-fg-placeholder hover:border-bd-danger hover:text-fg-danger hover:bg-surface-danger-subtle-rest bg-surface-control disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+            size="sm" iconOnly destructive
           >
             <IconTrash size={13} stroke={1.75} />
-          </button>
+          </Button>
         </div>
         </>)}
       </div>

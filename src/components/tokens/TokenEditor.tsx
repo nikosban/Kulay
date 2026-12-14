@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { Button, Select } from '../../ui'
 import { createPortal } from 'react-dom'
 import { IconSparkles, IconRefresh, IconX, IconChevronDown, IconChevronRight, IconAlertTriangle } from '@tabler/icons-react'
 import type { Palette, Project } from '../../types/project'
@@ -335,17 +336,14 @@ function RoleSelector({
                   {label}
                 </span>
 
-                <select
+                <Select
+                  size="xs"
+                  className="min-w-0 flex-1"
                   value={currentPaletteId ?? ''}
                   onChange={(e) => { if (e.target.value) onAssignRole(role, e.target.value) }}
                   aria-label={`Palette for ${label}`}
-                  className="flex-1 min-w-0 text-[10px] bg-transparent text-fg-muted border border-bd-base rounded px-1 py-[1px] cursor-pointer appearance-none truncate"
-                >
-                  <option value="">—</option>
-                  {palettes.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name}</option>
-                  ))}
-                </select>
+                  options={[{ value: '', label: '—' }, ...palettes.map((p) => ({ value: p.id, label: p.name }))]}
+                />
               </div>
               {isMissing && <div className="px-3 pb-1.5 pl-[30px]">
                 <p className="text-[9px] leading-relaxed text-fg-placeholder">{getSemanticRoleCopy(role).explanation}</p>
@@ -483,14 +481,14 @@ export function TokenEditor({ project, theme, palettes, missingRoles, onSuggest,
             Generate a starter token set from your palettes, then adjust the mappings.
           </p>
         </div>
-        <button
+        <Button
           onClick={onSuggest}
           disabled={palettes.length === 0}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg bg-surface-neutral-strong-rest text-fg-inverted text-[12px] font-medium hover:bg-surface-neutral-strong-hover disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          variant="primary" size="sm"
         >
           <IconSparkles size={13} />
           Generate tokens
-        </button>
+        </Button>
         {palettes.length === 0 && (
           <p className="text-[10px] text-fg-placeholder">Add palettes first.</p>
         )}

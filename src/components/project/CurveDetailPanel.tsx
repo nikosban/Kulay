@@ -6,6 +6,8 @@ import { curveShapePresets } from '../../lib/savedCurves'
 import { parseCurveInputValue } from '../../lib/curveChart'
 import { hueCurveValueToDegrees, hueDegreesToCurveValue } from '../../lib/curveEngine'
 import { curveOverrideCount, linkedPalettesForCurve } from '../../lib/projectSelectors'
+import { Button, Select } from '../../ui'
+import { CURVE_STRATEGY_OPTIONS } from './curveStrategyOptions'
 
 const PRESET_LABELS: Record<CurveShapePreset, string> = {
   linear: 'Linear',
@@ -126,63 +128,55 @@ export function CurveDetailPanel({
             {overrideCount > 0 ? ` · ${overrideCount} local ${overrideCount === 1 ? 'override' : 'overrides'}` : ''}
           </span>
         </span>
-        <button
-          type="button"
+        <Button
           onClick={onClose}
           title="Collapse inspector"
           aria-label="Collapse inspector"
-          className="flex h-7 w-7 items-center justify-center rounded text-fg-placeholder hover:bg-surface-neutral-subtle-active hover:text-fg-subtle"
+          variant="quiet" size="xs" iconOnly
         >
           <IconChevronRight size={14} stroke={1.75} />
-        </button>
+        </Button>
       </div>
 
       <section className="border-b border-bd-base px-3 py-3">
         <div className="mb-3 flex items-center justify-between gap-3">
           <label htmlFor={`curve-strategy-${curve.id}`} className="text-[9px] uppercase tracking-wide text-fg-placeholder">Constraint</label>
-          <select
+          <Select
             id={`curve-strategy-${curve.id}`}
+            size="xs"
             value={curve.strategy ?? 'anchored'}
             onChange={(event) => onUpdateStrategy(event.target.value as CurveConstraintStrategy)}
-            className="h-7 rounded-md border border-bd-base bg-surface-control px-2 text-[10px] text-fg-base"
-          >
-            <option value="free">Free</option>
-            <option value="monotonic">Monotonic</option>
-            <option value="smooth">Smooth</option>
-            <option value="anchored">Anchored</option>
-          </select>
+            options={CURVE_STRATEGY_OPTIONS}
+          />
         </div>
         <h3 className="mb-2 text-[9px] uppercase tracking-wide text-fg-placeholder">Shape presets</h3>
         <div className="flex flex-wrap gap-1.5">
           {presets.map((preset) => (
-            <button
+            <Button
               key={preset}
-              type="button"
               onClick={() => onPreviewPreset(preset)}
-              className="rounded-md border border-bd-base px-2 py-1.5 text-[10px] text-fg-muted hover:border-bd-strong hover:text-fg-base"
+              variant="outline" size="xs"
             >
               {PRESET_LABELS[preset]}
-            </button>
+            </Button>
           ))}
         </div>
         {previewing && (
           <div className="mt-3 rounded-md border border-bd-strong bg-surface-neutral-subtle-rest p-2">
             <p className="text-[10px] text-fg-subtle">Previewing this shape on the curve and its linked colors.</p>
             <div className="mt-2 flex justify-end gap-1.5">
-              <button
-                type="button"
+              <Button
                 onClick={onCancelPreview}
-                className="h-7 px-2 text-[10px] text-fg-muted hover:text-fg-base"
+                variant="ghost" size="xs"
               >
                 Cancel
-              </button>
-              <button
-                type="button"
+              </Button>
+              <Button
                 onClick={onCommitPreview}
-                className="h-7 rounded-md bg-surface-neutral-strong-rest px-2.5 text-[10px] font-medium text-fg-inverted"
+                variant="primary" size="xs"
               >
                 Apply preset
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -236,19 +230,18 @@ export function CurveDetailPanel({
                     <span className="min-w-0 flex-1 truncate text-[10px] text-fg-subtle">{palette.name}</span>
                     {confirming ? (
                       <div className="flex items-center gap-1">
-                        <button type="button" onClick={() => setPendingDetachId(null)} className="h-6 px-1.5 text-[9px] text-fg-muted">Cancel</button>
-                        <button type="button" onClick={() => { onDetach(palette.id); setPendingDetachId(null) }} className="h-6 rounded bg-surface-neutral-strong-rest px-1.5 text-[9px] font-medium text-fg-inverted">Detach</button>
+                        <Button onClick={() => setPendingDetachId(null)} variant="ghost" size="2xs">Cancel</Button>
+                        <Button onClick={() => { onDetach(palette.id); setPendingDetachId(null) }} variant="primary" size="2xs">Detach</Button>
                       </div>
                     ) : (
-                      <button
-                        type="button"
+                      <Button
                         onClick={() => setPendingDetachId(palette.id)}
                         title={`Detach ${palette.name}`}
                         aria-label={`Detach ${palette.name}`}
-                        className="flex h-6 w-6 items-center justify-center rounded text-fg-placeholder hover:bg-surface-neutral-subtle-hover hover:text-fg-base"
+                        variant="quiet" size="2xs" iconOnly
                       >
                         <IconLinkOff size={12} stroke={1.75} />
-                      </button>
+                      </Button>
                     )}
                   </div>
                   {confirming && (

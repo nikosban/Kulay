@@ -4,6 +4,7 @@ import { useProjectStore } from "../../store/useProjectStore";
 import { DEFAULT_LABEL_SCALE, LABEL_SCALE_PRESETS, getActiveSteps } from "../../types/project";
 import type { Palette } from "../../types/project";
 import { useTheme } from "../../contexts/ThemeContext";
+import { Button, SegmentedControl } from "../../ui";
 import { useAutoSave } from "../../hooks/useAutoSave";
 import { useBeforeUnload } from "../../hooks/useBeforeUnload";
 import { ConfirmLeaveModal } from "../ui/ConfirmLeaveModal";
@@ -27,6 +28,24 @@ import { planProjectStepCount, type RemappingStrategy, type StructuralProjectPla
 
 const MIN_STEPS = 2;
 const MAX_STEPS = 20;
+
+const LABEL_SCALE_OPTIONS = [
+  ...LABEL_SCALE_PRESETS.map((scale) => ({
+    value: scale,
+    label: <span className="font-mono">{scale.replace("-", "–")}</span>,
+  })),
+  { value: "custom" as const, label: "Custom", title: "Edit the column labels in the table" },
+];
+
+const TABLE_VIEW_OPTIONS = [
+  { value: "expanded", label: <IconTable size={13} stroke={1.75} />, title: "Expanded" },
+  { value: "collapsed", label: <IconLayoutGrid size={13} stroke={1.75} />, title: "Collapsed" },
+] as const;
+
+const PREVIEW_MODE_OPTIONS = [
+  { value: "light", label: <span className="capitalize">light</span> },
+  { value: "dark", label: <span className="capitalize">dark</span> },
+] as const;
 
 // ── Compact background picker for the header ─────────────────────────────────
 
@@ -423,6 +442,20 @@ export function ProjectScreen() {
     setStructuralPlan(result);
   }
 
+  function handleLabelScaleChange(scale: typeof LABEL_SCALE_PRESETS[number] | "custom") {
+    if (scale !== "custom") {
+      setLabelScale(scale);
+      return;
+    }
+    setTableCollapsed(false);
+    if (typeof labelScale === "object") return;
+    const labels = getActiveSteps(relabelPalette(palettes[0]!, labelScale)).map((step) => step.label);
+    const end = labels[labels.length - 1];
+    setLabelScale(activeProject?.customLabelScale ?? (end && labels.length > 1
+      ? { end, labels }
+      : { end: labelScale === "50-100" ? 100 : 1000 }));
+  }
+
   function commitStructuralPlan() {
     if (!structuralPlan) return;
     if (applyStructuralPlan(structuralPlan)) {
@@ -526,68 +559,22 @@ export function ProjectScreen() {
                   <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-bd-base flex-shrink-0">
 
                     {/* Label scale selector */}
-                    <div role="group" aria-label="Label scale" className="flex items-center rounded-md border border-bd-base overflow-hidden">
-                      {LABEL_SCALE_PRESETS.map((scale) => (
-                        <button
-                          key={scale}
-                          aria-pressed={labelScale === scale}
-                          onClick={() => setLabelScale(scale)}
-                          className={`px-2.5 h-7 text-[11px] font-mono transition-colors ${
-                            labelScale === scale
-                              ? "bg-surface-neutral-subtle-active text-fg-base"
-                              : "text-fg-placeholder hover:text-fg-subtle"
-                          }`}
-                        >
-                          {scale.replace("-", "–")}
-                        </button>
-                      ))}
-                      <button
-                        aria-pressed={typeof labelScale === "object"}
-                        title="Edit the column labels in the table"
-                        onClick={() => {
-                          setTableCollapsed(false);
-                          if (typeof labelScale === "object") return;
-                          const labels = getActiveSteps(relabelPalette(palettes[0]!, labelScale)).map((step) => step.label);
-                          const end = labels[labels.length - 1];
-                          setLabelScale(activeProject?.customLabelScale ?? (end && labels.length > 1
-                            ? { end, labels }
-                            : { end: labelScale === "50-100" ? 100 : 1000 }));
-                        }}
-                        className={`px-2.5 h-7 text-[11px] transition-colors ${
-                          typeof labelScale === "object"
-                            ? "bg-surface-neutral-subtle-active text-fg-base"
-                            : "text-fg-placeholder hover:text-fg-subtle"
-                        }`}
-                      >
-                        Custom
-                      </button>
-                    </div>
+                    <SegmentedControl
+                      aria-label="Label scale"
+                      size="md"
+                      options={LABEL_SCALE_OPTIONS}
+                      value={typeof labelScale === "object" ? "custom" : labelScale}
+                      onChange={handleLabelScaleChange}
+                    />
 
                     {/* View toggle */}
-                    <div className="flex items-center rounded-md border border-bd-base overflow-hidden">
-                      <button
-                        onClick={() => setTableCollapsed(false)}
-                        title="Expanded"
-                        className={`w-7 h-7 flex items-center justify-center transition-colors ${
-                          !tableCollapsed
-                            ? "bg-surface-neutral-subtle-active text-fg-base"
-                            : "text-fg-placeholder hover:text-fg-subtle"
-                        }`}
-                      >
-                        <IconTable size={13} stroke={1.75} />
-                      </button>
-                      <button
-                        onClick={() => setTableCollapsed(true)}
-                        title="Collapsed"
-                        className={`w-7 h-7 flex items-center justify-center transition-colors ${
-                          tableCollapsed
-                            ? "bg-surface-neutral-subtle-active text-fg-base"
-                            : "text-fg-placeholder hover:text-fg-subtle"
-                        }`}
-                      >
-                        <IconLayoutGrid size={13} stroke={1.75} />
-                      </button>
-                    </div>
+                    <SegmentedControl
+                      aria-label="Table view"
+                      iconOnly
+                      options={TABLE_VIEW_OPTIONS}
+                      value={tableCollapsed ? "collapsed" : "expanded"}
+                      onChange={(view) => setTableCollapsed(view === "collapsed")}
+                    />
 
                   </div>
 
@@ -613,29 +600,27 @@ export function ProjectScreen() {
       {/* ── Persistent right inspector ── */}
       {inspectorCollapsed ? (
         <aside className="w-9 flex-shrink-0 border-l border-bd-base bg-surface-sunken flex flex-col items-center">
-          <button
-            type="button"
+          <Button
             onClick={() => setInspectorCollapsed(false)}
             title="Expand inspector"
             aria-label="Expand inspector"
-            className="mt-2 w-7 h-7 flex items-center justify-center rounded text-fg-placeholder hover:text-fg-subtle hover:bg-surface-neutral-subtle-active transition-colors"
+            variant="quiet" size="xs" iconOnly className="mt-2"
           >
             <IconChevronLeft size={14} stroke={1.75} />
-          </button>
+          </Button>
         </aside>
       ) : activeTab === 'tokens' ? (
         <aside className="flex w-[300px] flex-shrink-0 flex-col overflow-hidden border-l border-bd-base bg-surface-sunken">
           <div className="flex items-center gap-2 border-b border-bd-base px-3 py-2.5">
             <span className="flex-1 text-[13px] font-semibold text-fg-base">Components</span>
-            <button
-              type="button"
+            <Button
               onClick={() => setInspectorCollapsed(true)}
               title="Collapse inspector"
               aria-label="Collapse inspector"
-              className="flex h-7 w-7 items-center justify-center rounded text-fg-placeholder transition-colors hover:bg-surface-neutral-subtle-active hover:text-fg-subtle"
+              variant="quiet" size="xs" iconOnly
             >
               <IconChevronRight size={14} stroke={1.75} />
-            </button>
+            </Button>
           </div>
           <TokenComponentsInspector selected={selectedTokenComponent} onSelect={setSelectedTokenComponent} />
         </aside>
@@ -667,15 +652,14 @@ export function ProjectScreen() {
             <span className="flex-1 text-[13px] font-semibold text-fg-base">
               Inspector
             </span>
-            <button
-              type="button"
+            <Button
               onClick={() => setInspectorCollapsed(true)}
               title="Collapse inspector"
               aria-label="Collapse inspector"
-              className="w-7 h-7 flex items-center justify-center rounded text-fg-placeholder hover:text-fg-subtle hover:bg-surface-neutral-subtle-active transition-colors"
+              variant="quiet" size="xs" iconOnly
             >
               <IconChevronRight size={14} stroke={1.75} />
-            </button>
+            </Button>
           </div>
           <div className="flex-1 flex items-center justify-center px-6 text-center">
             <p className="text-[11px] leading-relaxed text-fg-placeholder">
@@ -711,17 +695,16 @@ export function ProjectScreen() {
             ['Undo', IconArrowBackUp, undoCurveEdit, curveHistoryPast.length === 0, '⌘Z'],
             ['Redo', IconArrowForwardUp, redoCurveEdit, curveHistoryFuture.length === 0, '⇧⌘Z'],
           ] as const).map(([label, Icon, onClick, disabled, shortcut]) => (
-            <button
+            <Button
               key={label}
-              type="button"
               onClick={onClick}
               disabled={disabled}
               title={`${label} (${shortcut})`}
               aria-label={label}
-              className="w-7 h-7 flex items-center justify-center rounded text-fg-placeholder hover:text-fg-subtle dark:hover:text-fg-base hover:bg-surface-neutral-subtle-hover disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              variant="quiet" size="xs" iconOnly
             >
               <Icon size={14} stroke={1.75} />
-            </button>
+            </Button>
           ))}
         </div>
         <div className="w-px h-4 bg-bd-base flex-shrink-0" />
@@ -729,44 +712,33 @@ export function ProjectScreen() {
         {palettes.length > 0 && (
           <>
             <div className="flex items-center rounded-lg border border-bd-base overflow-hidden">
-              <button
+              <Button
                 onClick={() => previewStepCount(stepCount - 1)}
                 disabled={stepCount <= MIN_STEPS}
-                className="w-7 h-7 flex items-center justify-center text-fg-placeholder hover:text-fg-subtle dark:hover:text-fg-base hover:bg-surface-neutral-subtle-hover disabled:opacity-30 disabled:cursor-not-allowed text-sm transition-colors"
-              >−</button>
+                variant="quiet" size="xs" iconOnly className="text-sm"
+              >−</Button>
               <div className="w-px h-4 bg-bd-base flex-shrink-0" />
               <span className="text-xs text-fg-muted w-9 text-center tabular-nums select-none">
                 {swatchCount}
               </span>
               <div className="w-px h-4 bg-bd-base flex-shrink-0" />
-              <button
+              <Button
                 onClick={() => previewStepCount(stepCount + 1)}
                 disabled={stepCount >= MAX_STEPS}
-                className="w-7 h-7 flex items-center justify-center text-fg-placeholder hover:text-fg-subtle dark:hover:text-fg-base hover:bg-surface-neutral-subtle-hover disabled:opacity-30 disabled:cursor-not-allowed text-sm transition-colors"
-              >+</button>
+                variant="quiet" size="xs" iconOnly className="text-sm"
+              >+</Button>
             </div>
             <div className="w-px h-4 bg-bd-base flex-shrink-0" />
           </>
         )}
 
-        <div role="group" aria-label="System preview mode" className="flex items-center rounded-lg border border-bd-base overflow-hidden">
-          <span className="px-2 text-[10px] text-fg-placeholder select-none">Mode</span>
-          {(['light', 'dark'] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => switchProjectPaletteMode(mode)}
-              aria-pressed={previewMode === mode}
-              className={`h-7 px-2 text-[10px] capitalize transition-colors ${
-                previewMode === mode
-                  ? 'bg-surface-neutral-subtle-active text-fg-base'
-                  : 'text-fg-placeholder hover:text-fg-subtle'
-              }`}
-            >
-              {mode}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          aria-label="System preview mode"
+          prefix="Mode"
+          options={PREVIEW_MODE_OPTIONS}
+          value={previewMode}
+          onChange={switchProjectPaletteMode}
+        />
         <div className="w-px h-4 bg-bd-base flex-shrink-0" />
 
         <ThemeToggle appearance={appearance} onChange={setAppearance} />
@@ -774,12 +746,12 @@ export function ProjectScreen() {
         {palettes.length > 0 && (
           <>
             <div className="w-px h-4 bg-bd-base flex-shrink-0" />
-            <button
+            <Button
               onClick={() => setShowExport(true)}
-              className="text-sm font-medium px-3 py-1 rounded-lg bg-surface-neutral-strong-rest text-fg-inverted hover:bg-surface-neutral-strong-hover transition-colors"
+              variant="primary" size="sm"
             >
               Export
-            </button>
+            </Button>
           </>
         )}
       </div>

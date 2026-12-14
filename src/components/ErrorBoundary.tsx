@@ -1,4 +1,5 @@
 import { Component } from 'react'
+import { Button } from '../ui'
 import type { ReactNode } from 'react'
 
 interface Props {
@@ -27,12 +28,12 @@ export class ErrorBoundary extends Component<Props, { failed: boolean }> {
           <p className="text-sm text-fg-muted mb-6">
             Your saved projects are still in this browser. Reload to return to your library. Changes from the last few seconds may be lost.
           </p>
-          <button
+          <Button
             onClick={() => window.location.reload()}
-            className="w-full rounded-lg border border-bd-base text-fg-subtle text-sm font-medium py-2 hover:bg-surface-neutral-subtle-hover transition-colors"
+            variant="secondary" fullWidth
           >
             Reload
-          </button>
+          </Button>
         </div>
       </main>
     )

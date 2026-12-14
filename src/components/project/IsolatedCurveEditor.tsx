@@ -6,6 +6,7 @@ import { constrainSavedCurvePointValue } from '../../lib/savedCurves'
 import { curveColumnCenter, savedCurvePointX } from '../../lib/curveChart'
 import { HUE_OFFSET_RANGE, hueCurveValueToDegrees } from '../../lib/curveEngine'
 import { getActiveSteps } from '../../types/project'
+import { Button } from '../../ui'
 
 const VIEW_WIDTH = 1000
 const VIEW_HEIGHT = 600
@@ -214,7 +215,7 @@ export function IsolatedCurveEditor({
           <p className="text-[12px] font-semibold">This is a shared curve.</p>
           <p className="mt-1 text-[10px] leading-relaxed text-fg-muted">Changes made here update all {linkedPaletteCount} linked palettes. Individual palettes can still have local overrides.</p>
           <div className="mt-3 flex justify-end">
-            <button type="button" onClick={dismissSharedEducation} className="h-7 rounded-md bg-surface-neutral-strong-rest px-2.5 text-[10px] font-medium text-fg-inverted">Got it</button>
+            <Button onClick={dismissSharedEducation} variant="primary" size="xs">Got it</Button>
           </div>
         </div>
       )}

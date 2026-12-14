@@ -31,7 +31,7 @@ export default definePlayground({
   controls: {
     label: { type: 'text', default: 'Tonal distribution' },
     hint: { type: 'text', default: '' },
-    size: { type: 'select', options: ['sm', 'md'], default: 'sm' },
+    size: { type: 'select', options: ['xs', 'sm', 'md'], default: 'sm' },
     disabled: { type: 'boolean', default: false },
   },
   render: (v) => <SelectDemo label={v.label} hint={v.hint} size={v.size as FieldSize} disabled={v.disabled} />,

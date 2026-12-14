@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import type { CurveType, Palette } from '../../types/project'
 import { useProjectStore } from '../../store/useProjectStore'
+import { Button, SegmentedControl, TextInput } from '../../ui'
 import { curveOverrideCount, linkedPalettesForCurve, paletteOverrideCount } from '../../lib/projectSelectors'
 
 const TYPES: Array<{ value: CurveType; label: string }> = [
@@ -112,44 +113,29 @@ export function CurveLibrary({
     <section className="mt-1 border-t border-bd-base">
       <div className="flex items-center gap-1.5 px-3 py-2.5">
         <span className="flex-1 text-[11px] font-medium text-fg-muted">Curves</span>
-        <button
-          type="button"
+        <Button
           onClick={() => openComposer('curve')}
-          className="px-2 py-1 rounded-md border border-bd-base text-[10px] text-fg-muted hover:text-fg-base transition-colors"
+          variant="outline" size="xs"
         >
           Save curve
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
           onClick={() => openComposer('set')}
-          className="px-2 py-1 rounded-md border border-bd-base text-[10px] text-fg-muted hover:text-fg-base transition-colors"
+          variant="outline" size="xs"
         >
           Save set
-        </button>
+        </Button>
       </div>
 
       {composer && (
         <div className="flex flex-col gap-2 px-3 pb-3">
           {composer === 'curve' && (
-            <div className="grid grid-cols-3 rounded-md border border-bd-base overflow-hidden">
-              {TYPES.map((type) => (
-                <button
-                  key={type.value}
-                  type="button"
-                  onClick={() => setCurveType(type.value)}
-                  className={`h-7 text-[10px] transition-colors ${curveType === type.value
-                    ? 'bg-surface-neutral-subtle-active text-fg-base'
-                    : 'text-fg-placeholder'}`}
-                >
-                  {type.label}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl aria-label="Curve type" fullWidth options={TYPES} value={curveType} onChange={setCurveType} />
           )}
           <div className="flex items-center gap-1.5">
-            <input
+            <TextInput
               autoFocus
-              type="text"
+              size="sm"
               value={name}
               maxLength={48}
               placeholder={composer === 'curve' ? `${TYPES.find((type) => type.value === curveType)!.label} curve name` : 'Curve set name'}
@@ -158,16 +144,15 @@ export function CurveLibrary({
                 if (event.key === 'Enter') commitSave()
                 if (event.key === 'Escape') setComposer(null)
               }}
-              className="flex-1 min-w-0 h-8 px-2 rounded-md border border-bd-base bg-surface-control text-[11px] text-fg-base outline-none focus:border-bd-strong"
+              className="min-w-0 flex-1"
             />
-            <button
-              type="button"
+            <Button
               disabled={!name.trim()}
               onClick={commitSave}
-              className="h-8 px-2.5 rounded-md bg-surface-neutral-strong-rest text-[10px] font-medium text-fg-inverted disabled:opacity-30"
+              variant="primary" size="sm"
             >
               Save
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -202,21 +187,19 @@ export function CurveLibrary({
             })}
           </div>
           <div className="flex items-center justify-end gap-1.5">
-            <button
-              type="button"
+            <Button
               onClick={() => { setApplyTarget(null); setReplacementTargets([]) }}
-              className="h-7 px-2 text-[10px] text-fg-muted hover:text-fg-base"
+              variant="ghost" size="xs"
             >
               Cancel
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
               disabled={selectedPaletteIds.length === 0}
               onClick={() => commitApply()}
-              className="h-7 rounded-md bg-surface-neutral-strong-rest px-2.5 text-[10px] font-medium text-fg-inverted disabled:opacity-30"
+              variant="primary" size="xs"
             >
               Apply to {selectedPaletteIds.length}
-            </button>
+            </Button>
           </div>
           {replacementTargets.length > 0 && (
             <div role="alert" className="rounded-md border border-bd-strong bg-surface-neutral-subtle-rest p-2">
@@ -225,8 +208,8 @@ export function CurveLibrary({
                 {replacementTargets.join(', ')} {replacementTargets.length === 1 ? 'has' : 'have'} an existing curve relationship that will be replaced.
               </p>
               <div className="mt-2 flex justify-end gap-1.5">
-                <button type="button" onClick={() => setReplacementTargets([])} className="h-7 px-2 text-[10px] text-fg-muted">Cancel</button>
-                <button type="button" onClick={() => commitApply(true)} className="h-7 rounded-md bg-surface-neutral-strong-rest px-2.5 text-[10px] font-medium text-fg-inverted">Replace</button>
+                <Button onClick={() => setReplacementTargets([])} variant="ghost" size="xs">Cancel</Button>
+                <Button onClick={() => commitApply(true)} variant="primary" size="xs">Replace</Button>
               </div>
             </div>
           )}
@@ -250,14 +233,13 @@ export function CurveLibrary({
                       {linkedPalettes.length > 0 && <span className="text-[9px] text-fg-placeholder">Linked {linkedPalettes.length}</span>}
                       {overrideCount > 0 && <span className="text-[9px] text-fg-placeholder">{overrideCount} overrides</span>}
                       {linked && <span className="sr-only">Linked to current palette</span>}
-                      <button
-                        type="button"
+                      <Button
                         onClick={() => openApply({ kind: 'set', id: curveSet.id, name: curveSet.name })}
                         aria-label={`Apply ${curveSet.name}`}
-                        className="px-1 py-1 text-[10px] text-fg-muted hover:text-fg-base"
+                        variant="ghost" size="xs"
                       >
                         Apply
-                      </button>
+                      </Button>
                     </div>
                     <div className="grid grid-cols-3 border-t border-bd-base">
                       {TYPES.map((type) => {
@@ -306,14 +288,13 @@ export function CurveLibrary({
                       {linkedPalettes.length > 0 && <span className="text-[9px] text-fg-placeholder">Linked {linkedPalettes.length}</span>}
                       {overrideCount > 0 && <span className="text-[9px] text-fg-placeholder">{overrideCount} overrides</span>}
                       {linked && <span className="sr-only">Linked to current palette</span>}
-                      <button
-                        type="button"
+                      <Button
                         onClick={() => openApply({ kind: 'curve', id: curve.id, name: curve.name })}
                         aria-label={`Apply ${curve.name}`}
-                        className="px-2 py-1 text-[10px] text-fg-muted hover:text-fg-base"
+                        variant="ghost" size="xs"
                       >
                         Apply
-                      </button>
+                      </Button>
                     </div>
                   )
                 })}
