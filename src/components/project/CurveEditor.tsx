@@ -162,7 +162,7 @@ export function CurveEditor({ palette, onUpdateCurveStep, onUpdateCurveStrategy,
 
   return (
     <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-bd-base bg-surface-page px-3 py-2 text-fg-base dark:border-bd-base-dark dark:bg-surface-page-dark dark:text-fg-base-dark">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-bd-base bg-surface-page px-3 py-2 text-fg-base">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <span className="min-w-0 break-words px-1 text-[11px] font-medium">{palette.name}</span>
           <div className="flex min-w-0 flex-wrap items-center gap-1" role="group" aria-label="Curve visibility and constraints">
@@ -172,7 +172,7 @@ export function CurveEditor({ palette, onUpdateCurveStep, onUpdateCurveStrategy,
                   type="button"
                   aria-pressed={visible[channel.key]}
                   onClick={() => setVisible((current) => ({ ...current, [channel.key]: !current[channel.key] }))}
-                  className={`flex items-center gap-1.5 h-7 pl-2 pr-1 text-[11px] transition-opacity ${visible[channel.key] ? 'text-fg-base dark:text-fg-base-dark' : 'text-fg-muted dark:text-fg-muted-dark'}`}
+                  className={`flex items-center gap-1.5 h-7 pl-2 pr-1 text-[11px] transition-opacity ${visible[channel.key] ? 'text-fg-base' : 'text-fg-muted'}`}
                 >
                   <span className={`block rounded-full bg-current transition-all ${visible[channel.key] ? 'w-1.5 h-1.5' : 'w-1 h-1'}`} />
                   {channel.label}
@@ -182,7 +182,7 @@ export function CurveEditor({ palette, onUpdateCurveStep, onUpdateCurveStrategy,
                   title={`${channel.label} constraint strategy`}
                   value={palette.curveStrategies?.[channel.key] ?? 'free'}
                   onChange={(event) => onUpdateCurveStrategy(palette.id, channel.key, event.target.value as CurveConstraintStrategy)}
-                  className="h-6 max-w-[80px] rounded border border-bd-base bg-surface-base px-1 text-[10px] text-fg-base dark:border-bd-base-dark dark:bg-surface-base-dark dark:text-fg-base-dark"
+                  className="h-6 max-w-[80px] rounded border border-bd-base bg-surface-base px-1 text-[10px] text-fg-base"
                 >
                   <option value="free">Free</option>
                   <option value="monotonic">Monotonic</option>
@@ -204,7 +204,7 @@ export function CurveEditor({ palette, onUpdateCurveStep, onUpdateCurveStrategy,
                 title={`Clear ${channel.label} overrides in Light and Dark modes`}
                 aria-label={`Clear ${channel.label} overrides`}
                 onClick={() => onClearOverrides?.(palette.id, channel.key)}
-                className="h-7 rounded px-2 text-[10px] text-fg-muted hover:bg-surface-neutral-subtle-hover hover:text-fg-base dark:text-fg-muted-dark dark:hover:bg-surface-neutral-subtle-hover-dark dark:hover:text-fg-base-dark"
+                className="h-7 rounded px-2 text-[10px] text-fg-muted hover:bg-surface-neutral-subtle-hover hover:text-fg-base"
               >
                 {channel.label} · {overrideCounts[channel.key]}
               </button>
@@ -213,7 +213,7 @@ export function CurveEditor({ palette, onUpdateCurveStep, onUpdateCurveStrategy,
               type="button"
               title="Clear all local overrides in Light and Dark modes"
               onClick={() => onClearAllOverrides?.(palette.id)}
-              className="h-7 rounded px-2 text-[10px] font-medium text-fg-muted hover:bg-surface-neutral-subtle-hover hover:text-fg-base dark:text-fg-muted-dark dark:hover:bg-surface-neutral-subtle-hover-dark dark:hover:text-fg-base-dark"
+              className="h-7 rounded px-2 text-[10px] font-medium text-fg-muted hover:bg-surface-neutral-subtle-hover hover:text-fg-base"
             >
               Clear all
             </button>

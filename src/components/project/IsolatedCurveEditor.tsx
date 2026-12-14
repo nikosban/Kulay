@@ -126,7 +126,7 @@ export function IsolatedCurveEditor({
   }
 
   return (
-    <main className="relative flex-1 min-w-0 overflow-hidden bg-surface-page dark:bg-surface-page-dark">
+    <main className="relative flex-1 min-w-0 overflow-hidden bg-surface-page">
       <svg ref={chartRef} className="absolute inset-0 block h-full w-full touch-none select-none" role="img" aria-label={`Editing saved ${curve.type} curve ${curve.name}`}>
         {referenceSteps.length > 0 ? referenceSteps.map((step, index) => (
           <rect
@@ -210,11 +210,11 @@ export function IsolatedCurveEditor({
       )}
 
       {showSharedEducation && (
-        <div className="absolute left-1/2 top-3 z-20 w-72 -translate-x-1/2 rounded-xl border border-bd-strong bg-surface-base p-3 text-fg-base shadow-xl dark:border-bd-strong-dark dark:bg-surface-base-dark dark:text-fg-base-dark" role="dialog" aria-label="About shared curves">
+        <div className="absolute left-1/2 top-3 z-20 w-72 -translate-x-1/2 rounded-xl border border-bd-strong bg-surface-base p-3 text-fg-base shadow-xl" role="dialog" aria-label="About shared curves">
           <p className="text-[12px] font-semibold">This is a shared curve.</p>
-          <p className="mt-1 text-[10px] leading-relaxed text-fg-muted dark:text-fg-muted-dark">Changes made here update all {linkedPaletteCount} linked palettes. Individual palettes can still have local overrides.</p>
+          <p className="mt-1 text-[10px] leading-relaxed text-fg-muted">Changes made here update all {linkedPaletteCount} linked palettes. Individual palettes can still have local overrides.</p>
           <div className="mt-3 flex justify-end">
-            <button type="button" onClick={dismissSharedEducation} className="h-7 rounded-md bg-surface-neutral-strong-rest px-2.5 text-[10px] font-medium text-fg-inverted dark:bg-surface-neutral-strong-rest-dark dark:text-fg-inverted-dark">Got it</button>
+            <button type="button" onClick={dismissSharedEducation} className="h-7 rounded-md bg-surface-neutral-strong-rest px-2.5 text-[10px] font-medium text-fg-inverted">Got it</button>
           </div>
         </div>
       )}

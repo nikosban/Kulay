@@ -38,11 +38,11 @@ export function LibraryScreen() {
   }
 
   return (
-    <div className="min-h-screen bg-surface-page dark:bg-surface-page-dark">
-      <header className="flex items-center justify-between px-6 py-5 border-b border-bd-base dark:border-bd-base-dark bg-surface-base dark:bg-surface-base-dark">
+    <div className="min-h-screen bg-surface-page">
+      <header className="flex items-center justify-between px-6 py-5 border-b border-bd-base bg-surface-base">
         <div className="flex items-center gap-2">
-          <KulayLogo size={20} className="text-fg-base dark:text-fg-base-dark" />
-          <h1 className="text-xl font-semibold text-fg-base dark:text-fg-base-dark">Kulay</h1>
+          <KulayLogo size={20} className="text-fg-base" />
+          <h1 className="text-xl font-semibold text-fg-base">Kulay</h1>
         </div>
         <div className="flex items-center gap-2">
           <ThemeToggle appearance={appearance} onChange={setAppearance} />
@@ -59,13 +59,13 @@ export function LibraryScreen() {
           />
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="rounded-lg border border-bd-base dark:border-bd-base-dark text-fg-subtle dark:text-fg-subtle-dark text-sm font-medium px-4 py-2 hover:bg-surface-neutral-subtle-hover dark:hover:bg-surface-neutral-subtle-hover-dark transition-colors"
+            className="rounded-lg border border-bd-base text-fg-subtle text-sm font-medium px-4 py-2 hover:bg-surface-neutral-subtle-hover transition-colors"
           >
             Import
           </button>
           <button
             onClick={() => setShowModal(true)}
-            className="rounded-lg bg-surface-neutral-strong-rest dark:bg-surface-neutral-strong-rest-dark text-fg-inverted dark:text-fg-inverted-dark text-sm font-medium px-4 py-2 hover:bg-surface-neutral-strong-hover dark:hover:bg-surface-neutral-strong-hover-dark transition-colors"
+            className="rounded-lg bg-surface-neutral-strong-rest text-fg-inverted text-sm font-medium px-4 py-2 hover:bg-surface-neutral-strong-hover transition-colors"
           >
             New Project
           </button>
@@ -75,10 +75,10 @@ export function LibraryScreen() {
       <main className="p-6">
         {libraryProjects.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-24 text-center">
-            <p className="text-fg-placeholder dark:text-fg-placeholder-dark text-sm mb-4">No projects yet.</p>
+            <p className="text-fg-placeholder text-sm mb-4">No projects yet.</p>
             <button
               onClick={() => setShowModal(true)}
-              className="rounded-lg bg-surface-neutral-strong-rest dark:bg-surface-neutral-strong-rest-dark text-fg-inverted dark:text-fg-inverted-dark text-sm font-medium px-4 py-2 hover:bg-surface-neutral-strong-hover dark:hover:bg-surface-neutral-strong-hover-dark transition-colors"
+              className="rounded-lg bg-surface-neutral-strong-rest text-fg-inverted text-sm font-medium px-4 py-2 hover:bg-surface-neutral-strong-hover transition-colors"
             >
               Create your first project
             </button>

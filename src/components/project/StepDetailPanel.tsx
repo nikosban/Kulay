@@ -76,7 +76,7 @@ function CopyButton({ text }: { text: string }) {
     <button
       onClick={copy}
       title="Copy"
-      className="w-7 h-7 flex items-center justify-center rounded text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-muted dark:hover:text-fg-subtle-dark hover:bg-surface-neutral-subtle-active dark:hover:bg-surface-neutral-subtle-active-dark transition-colors flex-shrink-0"
+      className="w-7 h-7 flex items-center justify-center rounded text-fg-placeholder hover:text-fg-muted dark:hover:text-fg-subtle hover:bg-surface-neutral-subtle-active transition-colors flex-shrink-0"
     >
       {copied ? (
         <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
@@ -142,7 +142,7 @@ function EditableNumberInput({
           e.currentTarget.blur()
         }
       }}
-      className="w-10 rounded border border-transparent bg-transparent px-1 py-0.5 text-right text-[10px] tabular-nums text-fg-muted outline-none hover:border-bd-base focus:border-bd-strong dark:text-fg-muted-dark dark:hover:border-bd-base-dark dark:focus:border-bd-strong-dark"
+      className="w-10 rounded border border-transparent bg-transparent px-1 py-0.5 text-right text-[10px] tabular-nums text-fg-muted outline-none hover:border-bd-base focus:border-bd-strong"
     />
   )
 }
@@ -167,14 +167,14 @@ function EditableMultiValueRow({
 
   return (
     <div className="flex items-center gap-1">
-      <div className="flex flex-1 rounded-lg overflow-hidden border border-bd-base dark:border-bd-hover-dark divide-x divide-bd-base dark:divide-bd-hover-dark">
+      <div className="flex flex-1 rounded-lg overflow-hidden border border-bd-base dark:border-bd-hover divide-x divide-bd-base dark:divide-bd-hover">
         {keys.map((key, idx) => (
-          <div key={key} className="flex items-center gap-1 px-2 py-1.5 flex-1 min-w-0 bg-surface-control dark:bg-surface-control-dark">
-            <span className="text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark flex-shrink-0">{key}</span>
+          <div key={key} className="flex items-center gap-1 px-2 py-1.5 flex-1 min-w-0 bg-surface-control">
+            <span className="text-[10px] text-fg-placeholder flex-shrink-0">{key}</span>
             <input
               type="text"
               aria-label={`${key} value`}
-              className="flex-1 min-w-0 text-[11px] font-mono text-fg-subtle dark:text-fg-subtle-dark bg-transparent outline-none"
+              className="flex-1 min-w-0 text-[11px] font-mono text-fg-subtle bg-transparent outline-none"
               value={editingIdx === idx ? editValue : displays[idx]}
               onFocus={(e) => {
                 setEditingIdx(idx)
@@ -318,10 +318,10 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
   }
 
   return (
-    <div className="w-[300px] flex-shrink-0 border-l border-bd-base dark:border-bd-base-dark bg-surface-sunken dark:bg-surface-sunken-dark flex flex-col overflow-y-auto">
+    <div className="w-[300px] flex-shrink-0 border-l border-bd-base bg-surface-sunken flex flex-col overflow-y-auto">
 
       {/* ── Palette ── */}
-      <div className="flex items-center gap-1.5 px-3 py-2.5 border-b border-bd-base dark:border-bd-base-dark flex-shrink-0">
+      <div className="flex items-center gap-1.5 px-3 py-2.5 border-b border-bd-base flex-shrink-0">
         {nameEditing ? (
           <input
             autoFocus
@@ -335,19 +335,19 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
             }}
             onFocus={(e) => e.target.select()}
             spellCheck={false}
-            className="flex-1 min-w-0 text-[13px] font-semibold text-fg-base dark:text-fg-base-dark bg-transparent outline-none border-b border-bd-strong dark:border-bd-strong-dark pb-px"
+            className="flex-1 min-w-0 text-[13px] font-semibold text-fg-base bg-transparent outline-none border-b border-bd-strong pb-px"
           />
         ) : (
           <button
             onClick={startNameEdit}
             title="Click to rename"
-            className="group/name flex flex-1 min-w-0 items-center gap-1.5 text-left text-[13px] font-semibold text-fg-base dark:text-fg-base-dark"
+            className="group/name flex flex-1 min-w-0 items-center gap-1.5 text-left text-[13px] font-semibold text-fg-base"
           >
             <span className="truncate">{palette.name}</span>
             <IconPencil
               size={12}
               stroke={1.75}
-              className="flex-shrink-0 text-fg-placeholder dark:text-fg-placeholder-dark opacity-0 group-hover/name:opacity-100 transition-opacity"
+              className="flex-shrink-0 text-fg-placeholder opacity-0 group-hover/name:opacity-100 transition-opacity"
             />
           </button>
         )}
@@ -355,7 +355,7 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
           onClick={onClose}
           title="Collapse inspector"
           aria-label="Collapse inspector"
-          className="w-7 h-7 flex items-center justify-center rounded text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-subtle-dark hover:bg-surface-neutral-subtle-active dark:hover:bg-surface-neutral-subtle-active-dark transition-colors flex-shrink-0"
+          className="w-7 h-7 flex items-center justify-center rounded text-fg-placeholder hover:text-fg-subtle hover:bg-surface-neutral-subtle-active transition-colors flex-shrink-0"
         >
           <IconChevronRight size={14} stroke={1.75} />
         </button>
@@ -364,9 +364,9 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
       {curveTools}
 
       {localOverrideChannels.length > 0 && (
-        <section className="border-b border-bd-base p-3 dark:border-bd-base-dark" aria-label={`Local overrides for step ${step.label}`}>
-          <div className="mb-2 text-[11px] font-medium text-fg-muted dark:text-fg-muted-dark">Local override</div>
-          <p className="mb-2 text-[10px] leading-relaxed text-fg-placeholder dark:text-fg-placeholder-dark">
+        <section className="border-b border-bd-base p-3" aria-label={`Local overrides for step ${step.label}`}>
+          <div className="mb-2 text-[11px] font-medium text-fg-muted">Local override</div>
+          <p className="mb-2 text-[10px] leading-relaxed text-fg-placeholder">
             This step differs from its shared curve in {palette.activeMode === 'dark' ? 'Dark' : 'Light'} mode.
           </p>
           <div className="flex flex-wrap gap-1">
@@ -375,7 +375,7 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
                 key={type}
                 type="button"
                 onClick={() => resetCurveOverridePoint(palette.id, step.id, type)}
-                className="rounded-md border border-bd-base px-2 py-1 text-[10px] text-fg-muted hover:border-bd-hover hover:text-fg-base dark:border-bd-base-dark dark:text-fg-muted-dark dark:hover:border-bd-hover-dark dark:hover:text-fg-base-dark"
+                className="rounded-md border border-bd-base px-2 py-1 text-[10px] text-fg-muted hover:border-bd-hover hover:text-fg-base"
               >
                 Reset {label} point
               </button>
@@ -385,33 +385,33 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
       )}
 
       {/* ── Preset ── */}
-      <div className="order-2 flex flex-col gap-2.5 p-3 border-b border-bd-base dark:border-bd-base-dark">
+      <div className="order-2 flex flex-col gap-2.5 p-3 border-b border-bd-base">
         <div className="flex items-center justify-between">
           <button
             onClick={() => setCurveOpen((open) => !open)}
             aria-expanded={curveOpen}
-            className="flex flex-1 items-center gap-1.5 text-left text-[11px] font-medium text-fg-muted dark:text-fg-muted-dark"
+            className="flex flex-1 items-center gap-1.5 text-left text-[11px] font-medium text-fg-muted"
           >
             <IconChevronDown size={13} stroke={1.75} className={`transition-transform ${curveOpen ? '' : '-rotate-90'}`} />
             Starting curve
           </button>
           <div className="relative group/tip">
             <span
-              className="text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark cursor-default select-none"
+              className="text-[10px] text-fg-placeholder cursor-default select-none"
               style={{ textDecoration: 'underline', textDecorationStyle: 'wavy', textUnderlineOffset: '3px' }}
             >
               How this works
             </span>
             <div className="pointer-events-none absolute right-0 top-full mt-2 w-60 z-50 opacity-0 group-hover/tip:opacity-100 transition-opacity duration-150">
-              <div className="bg-surface-base dark:bg-surface-base-dark border border-bd-base dark:border-bd-base-dark rounded-lg shadow-lg p-3 text-[10px] text-fg-subtle dark:text-fg-subtle-dark leading-relaxed space-y-1.5">
+              <div className="bg-surface-base border border-bd-base rounded-lg shadow-lg p-3 text-[10px] text-fg-subtle leading-relaxed space-y-1.5">
                 <p>Recipes initialize the same editable curve. Adjusting any control switches the palette to Custom.</p>
-                <ul className="space-y-1 text-fg-placeholder dark:text-fg-placeholder-dark">
-                  <li><span className="text-fg-subtle dark:text-fg-subtle-dark font-medium">Balanced</span> — general purpose, works for most hues.</li>
-                  <li><span className="text-fg-subtle dark:text-fg-subtle-dark font-medium">Vivid</span> — pushes chroma up for more saturated colors.</li>
-                  <li><span className="text-fg-subtle dark:text-fg-subtle-dark font-medium">Muted</span> — lower chroma, flatter and softer tones.</li>
-                  <li><span className="text-fg-subtle dark:text-fg-subtle-dark font-medium">Soft</span> — lighter range, good for backgrounds and tints.</li>
-                  <li><span className="text-fg-subtle dark:text-fg-subtle-dark font-medium">High contrast</span> — stretches from near-white to near-black.</li>
-                  <li><span className="text-fg-subtle dark:text-fg-subtle-dark font-medium">Custom</span> — keeps the current curve and exposes direct controls.</li>
+                <ul className="space-y-1 text-fg-placeholder">
+                  <li><span className="text-fg-subtle font-medium">Balanced</span> — general purpose, works for most hues.</li>
+                  <li><span className="text-fg-subtle font-medium">Vivid</span> — pushes chroma up for more saturated colors.</li>
+                  <li><span className="text-fg-subtle font-medium">Muted</span> — lower chroma, flatter and softer tones.</li>
+                  <li><span className="text-fg-subtle font-medium">Soft</span> — lighter range, good for backgrounds and tints.</li>
+                  <li><span className="text-fg-subtle font-medium">High contrast</span> — stretches from near-white to near-black.</li>
+                  <li><span className="text-fg-subtle font-medium">Custom</span> — keeps the current curve and exposes direct controls.</li>
                 </ul>
               </div>
             </div>
@@ -427,8 +427,8 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
                 onClick={() => applyPalettePreset(palette.id, p)}
                 className={`py-1.5 rounded-md text-[10px] font-medium transition-colors border ${
                   activePreset === p
-                    ? 'bg-surface-neutral-subtle-active dark:bg-surface-neutral-subtle-active-dark border-bd-strong dark:border-bd-strong-dark text-fg-base dark:text-fg-base-dark'
-                    : 'border-bd-base dark:border-bd-base-dark text-fg-muted dark:text-fg-muted-dark hover:border-bd-hover dark:hover:border-bd-hover-dark hover:text-fg-subtle dark:hover:text-fg-subtle-dark'
+                    ? 'bg-surface-neutral-subtle-active border-bd-strong text-fg-base'
+                    : 'border-bd-base text-fg-muted hover:border-bd-hover hover:text-fg-subtle'
                 }`}
               >
                 {label}
@@ -440,7 +440,7 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
         {/* Curve controls remain available after applying any starting recipe. */}
           <div className="flex flex-col gap-2 pt-1">
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark w-12">Lightest</span>
+              <span className="text-[10px] text-fg-placeholder w-12">Lightest</span>
               <input
                 type="range" min={75} max={99} step={1}
                 aria-label="Lightest"
@@ -455,7 +455,7 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
               />
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark w-12">Darkest</span>
+              <span className="text-[10px] text-fg-placeholder w-12">Darkest</span>
               <input
                 type="range" min={5} max={30} step={1}
                 aria-label="Darkest"
@@ -470,7 +470,7 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
               />
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark w-12">Light fade</span>
+              <span className="text-[10px] text-fg-placeholder w-12">Light fade</span>
               <input
                 type="range" min={30} max={180} step={5}
                 aria-label="Light chroma falloff"
@@ -485,7 +485,7 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
               />
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark w-12">Dark fade</span>
+              <span className="text-[10px] text-fg-placeholder w-12">Dark fade</span>
               <input
                 type="range" min={30} max={180} step={5}
                 aria-label="Dark chroma falloff"
@@ -500,7 +500,7 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
               />
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark w-12">Light hue</span>
+              <span className="text-[10px] text-fg-placeholder w-12">Light hue</span>
               <input
                 type="range" min={-20} max={20} step={1}
                 aria-label="Light hue shift"
@@ -515,7 +515,7 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
               />
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark w-12">Dark hue</span>
+              <span className="text-[10px] text-fg-placeholder w-12">Dark hue</span>
               <input
                 type="range" min={-20} max={20} step={1}
                 aria-label="Dark hue shift"
@@ -529,15 +529,15 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
                 onCommit={(value) => updatePaletteCurve(palette.id, { darkHueShift: value })}
               />
             </div>
-            <div className="flex items-center rounded-md border border-bd-base dark:border-bd-base-dark overflow-hidden">
+            <div className="flex items-center rounded-md border border-bd-base overflow-hidden">
               {(['linear', 'perceptual'] as const).map((val) => (
                 <button
                   key={val}
                   onClick={() => updatePaletteLightnessDistribution(palette.id, val)}
                   className={`flex-1 py-1 text-[10px] capitalize transition-colors ${
                     effectiveDist === val
-                      ? 'bg-surface-neutral-subtle-active dark:bg-surface-neutral-subtle-active-dark text-fg-base dark:text-fg-base-dark font-medium'
-                      : 'text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-subtle-dark'
+                      ? 'bg-surface-neutral-subtle-active text-fg-base font-medium'
+                      : 'text-fg-placeholder hover:text-fg-subtle'
                   }`}
                 >
                   {val}
@@ -549,24 +549,24 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
       </div>
 
       {/* ── Preview and values ── */}
-      <div className={`order-1 flex flex-col gap-2 p-3 ${previewOpen ? '' : 'border-b border-bd-base dark:border-bd-base-dark'}`}>
+      <div className={`order-1 flex flex-col gap-2 p-3 ${previewOpen ? '' : 'border-b border-bd-base'}`}>
         <div className="flex items-center justify-between">
           <button
             onClick={() => setPreviewOpen((open) => !open)}
             aria-expanded={previewOpen}
-            className="flex flex-1 items-center gap-1.5 text-left text-[11px] font-medium text-fg-muted dark:text-fg-muted-dark"
+            className="flex flex-1 items-center gap-1.5 text-left text-[11px] font-medium text-fg-muted"
           >
             <IconChevronDown size={13} stroke={1.75} className={`transition-transform ${previewOpen ? '' : '-rotate-90'}`} />
             Preview &amp; values
           </button>
           <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-medium text-fg-muted dark:text-fg-subtle-dark">{stepName}</span>
-            {step.isBase && <span className="text-[9px] text-fg-placeholder dark:text-fg-placeholder-dark">Base</span>}
+            <span className="text-[11px] font-medium text-fg-muted dark:text-fg-subtle">{stepName}</span>
+            {step.isBase && <span className="text-[9px] text-fg-placeholder">Base</span>}
             <button
               onClick={() => step.locked ? unlockStep(palette.id, step.id) : lockStep(palette.id, step.id)}
               title={step.locked ? 'Unlock step' : 'Lock step'}
               aria-label={step.locked ? 'Unlock step' : 'Lock step'}
-              className="w-5 h-5 flex items-center justify-center rounded text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-muted dark:hover:text-fg-muted-dark hover:bg-surface-neutral-subtle-active dark:hover:bg-surface-neutral-subtle-active-dark transition-colors"
+              className="w-5 h-5 flex items-center justify-center rounded text-fg-placeholder hover:text-fg-muted hover:bg-surface-neutral-subtle-active transition-colors"
             >
               {step.locked
                 ? <IconLock size={11} stroke={1.75} />
@@ -582,7 +582,7 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
         <div className="flex items-center gap-1.5">
           <button
             onClick={() => recalibratePaletteToStep(palette.id, step.id)}
-            className="flex-1 flex items-center justify-center text-xs py-1.5 rounded-lg border border-bd-base dark:border-bd-base-dark text-fg-muted dark:text-fg-muted-dark hover:border-bd-strong dark:hover:border-bd-strong-dark hover:text-fg-base dark:hover:text-fg-base-dark bg-surface-control dark:bg-surface-control-dark transition-colors"
+            className="flex-1 flex items-center justify-center text-xs py-1.5 rounded-lg border border-bd-base text-fg-muted hover:border-bd-strong hover:text-fg-base bg-surface-control transition-colors"
           >
             Recalibrate
           </button>
@@ -591,7 +591,7 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
             disabled={!canDelete}
             title="Delete step"
             aria-label="Delete step"
-            className="w-8 h-8 flex items-center justify-center rounded-lg border border-bd-base dark:border-bd-base-dark text-fg-placeholder dark:text-fg-placeholder-dark hover:border-bd-danger dark:hover:border-bd-danger-dark hover:text-fg-danger dark:hover:text-fg-danger-dark hover:bg-surface-danger-subtle-rest dark:hover:bg-surface-danger-subtle-rest-dark bg-surface-control dark:bg-surface-control-dark disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+            className="w-8 h-8 flex items-center justify-center rounded-lg border border-bd-base text-fg-placeholder hover:border-bd-danger hover:text-fg-danger hover:bg-surface-danger-subtle-rest bg-surface-control disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
           >
             <IconTrash size={13} stroke={1.75} />
           </button>
@@ -600,11 +600,11 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
       </div>
 
       {/* ── Values ── */}
-      {previewOpen && (<div className="order-1 flex flex-col gap-2 px-3 pb-3 border-b border-bd-base dark:border-bd-base-dark">
+      {previewOpen && (<div className="order-1 flex flex-col gap-2 px-3 pb-3 border-b border-bd-base">
         {/* Hex */}
         <div className="flex items-center gap-1">
-          <div className={`flex items-center flex-1 gap-1.5 px-2 py-1.5 bg-surface-control dark:bg-surface-control-dark rounded-lg border transition-colors ${
-            hexError ? 'border-bd-danger' : 'border-bd-base dark:border-bd-hover-dark focus-within:border-bd-strong'
+          <div className={`flex items-center flex-1 gap-1.5 px-2 py-1.5 bg-surface-control rounded-lg border transition-colors ${
+            hexError ? 'border-bd-danger' : 'border-bd-base dark:border-bd-hover focus-within:border-bd-strong'
           }`}>
             <div className="relative w-4 h-4 rounded flex-shrink-0 overflow-hidden cursor-pointer" style={{ backgroundColor: step.hex }}>
               <input
@@ -617,7 +617,7 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
             </div>
             <input
               type="text"
-              className="flex-1 min-w-0 text-[11px] font-mono text-fg-base dark:text-fg-subtle-dark bg-transparent outline-none"
+              className="flex-1 min-w-0 text-[11px] font-mono text-fg-base dark:text-fg-subtle bg-transparent outline-none"
               value={hexEditing ? hexInput : step.hex.toUpperCase()}
               onFocus={(e) => { setHexInput(step.hex.toUpperCase()); setHexEditing(true); setHexError(''); e.target.select() }}
               onChange={(e) => setHexInput(e.target.value)}
@@ -625,7 +625,7 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
               onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
               spellCheck={false}
             />
-            <span className="text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark flex-shrink-0">100%</span>
+            <span className="text-[10px] text-fg-placeholder flex-shrink-0">100%</span>
           </div>
           <CopyButton text={rampHexCopy} />
         </div>
@@ -677,7 +677,7 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
           <button
             onClick={() => setWcagOpen((open) => !open)}
             aria-expanded={wcagOpen}
-            className="flex flex-1 items-center gap-1.5 text-left text-[11px] font-medium text-fg-muted dark:text-fg-muted-dark"
+            className="flex flex-1 items-center gap-1.5 text-left text-[11px] font-medium text-fg-muted"
           >
             <IconChevronDown size={13} stroke={1.75} className={`transition-transform ${wcagOpen ? '' : '-rotate-90'}`} />
             WCAG
@@ -687,9 +687,9 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
         {wcagOpen && (<>
         {/* Column labels */}
         <div className="flex items-center gap-2 px-2">
-          <span className="text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark flex-1 text-left">Step</span>
-          <span className="text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark w-10 text-right">Ratio</span>
-          <span className="text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark w-[52px] text-center">Level</span>
+          <span className="text-[10px] text-fg-placeholder flex-1 text-left">Step</span>
+          <span className="text-[10px] text-fg-placeholder w-10 text-right">Ratio</span>
+          <span className="text-[10px] text-fg-placeholder w-[52px] text-center">Level</span>
         </div>
 
         {/* Background rows */}
@@ -716,7 +716,7 @@ export function StepDetailPanel({ palette, step, onClose, curveTools }: Props) {
           })}
         </div>
 
-        <div className="border-t border-bd-base dark:border-bd-base-dark" />
+        <div className="border-t border-bd-base" />
 
         {/* Step rows */}
         <div className="flex flex-col gap-0.5">

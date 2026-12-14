@@ -55,11 +55,11 @@ function SortablePaletteRow({
       aria-label={isAffected ? `${palette.name}, affected by shared curve edit` : palette.name}
       onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelect() }}
       className={`group flex items-center gap-1 px-2 py-2 cursor-pointer transition-colors ${isAffected
-        ? 'ring-2 ring-inset ring-bd-strong dark:ring-bd-strong-dark'
+        ? 'ring-2 ring-inset ring-bd-strong'
         : ''} ${
         isSelected
-          ? 'bg-surface-neutral-subtle-active dark:bg-surface-neutral-subtle-active-dark/80'
-          : 'hover:bg-surface-neutral-subtle-active/60 dark:hover:bg-surface-neutral-subtle-active-dark/40'
+          ? 'bg-surface-neutral-subtle-active dark:bg-surface-neutral-subtle-active/80'
+          : 'hover:bg-surface-neutral-subtle-active/60 dark:hover:bg-surface-neutral-subtle-active/40'
       }`}
     >
       {/* Drag handle */}
@@ -69,15 +69,15 @@ function SortablePaletteRow({
         onClick={(e) => e.stopPropagation()}
         tabIndex={-1}
         aria-label="Drag to reorder"
-        className="flex-shrink-0 w-4 flex items-center justify-center text-fg-placeholder dark:text-fg-placeholder-dark opacity-0 group-hover:opacity-100 cursor-grab active:cursor-grabbing transition-opacity touch-none"
+        className="flex-shrink-0 w-4 flex items-center justify-center text-fg-placeholder opacity-0 group-hover:opacity-100 cursor-grab active:cursor-grabbing transition-opacity touch-none"
       >
         <IconGripVertical size={12} stroke={1.75} />
       </button>
 
       <span className={`flex-1 min-w-0 truncate text-[12px] leading-none ${
         isSelected
-          ? 'text-fg-base dark:text-fg-base-dark font-medium'
-          : 'text-fg-subtle dark:text-fg-subtle-dark'
+          ? 'text-fg-base font-medium'
+          : 'text-fg-subtle'
       }`}>
         {palette.name}
       </span>
@@ -96,7 +96,7 @@ function SortablePaletteRow({
         <button
           onClick={onDelete}
           title="Delete palette"
-          className="w-6 h-6 flex items-center justify-center rounded text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-danger dark:hover:text-fg-danger-dark hover:bg-surface-danger-subtle-rest dark:hover:bg-surface-danger-subtle-rest-dark transition-colors"
+          className="w-6 h-6 flex items-center justify-center rounded text-fg-placeholder hover:text-fg-danger hover:bg-surface-danger-subtle-rest transition-colors"
         >
           <IconTrash size={12} stroke={1.75} />
         </button>
@@ -268,20 +268,20 @@ export function ProjectSidebar({ onBack, activeTab, onTabChange, selectedPalette
 
   return (
     <div
-      className="relative flex-shrink-0 flex flex-col border-r border-bd-base dark:border-bd-base-dark bg-surface-sunken dark:bg-surface-sunken-dark overflow-hidden"
+      className="relative flex-shrink-0 flex flex-col border-r border-bd-base bg-surface-sunken overflow-hidden"
       style={{ width: sidebarWidth }}
     >
       {/* Resize handle */}
       <div
         onMouseDown={startResize}
-        className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize z-20 hover:bg-bd-strong/30 dark:hover:bg-bd-strong-dark/30 transition-colors"
+        className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize z-20 hover:bg-bd-strong/30 transition-colors"
       />
 
       {/* ── Nav ── */}
-      <div className="flex flex-col gap-2 p-3 border-b border-bd-base dark:border-bd-base-dark flex-shrink-0">
+      <div className="flex flex-col gap-2 p-3 border-b border-bd-base flex-shrink-0">
         <button
           onClick={onBack}
-          className="flex items-center gap-1 text-[11px] text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-subtle-dark transition-colors w-fit"
+          className="flex items-center gap-1 text-[11px] text-fg-placeholder hover:text-fg-subtle transition-colors w-fit"
         >
           ← Library
         </button>
@@ -297,12 +297,12 @@ export function ProjectSidebar({ onBack, activeTab, onTabChange, selectedPalette
               if (e.key === 'Enter') e.currentTarget.blur()
               if (e.key === 'Escape') { setNameValue(prevName.current); setEditingName(false) }
             }}
-            className="text-[13px] font-semibold text-fg-base dark:text-fg-base-dark bg-transparent border-b border-bd-strong dark:border-bd-strong-dark outline-none w-full"
+            className="text-[13px] font-semibold text-fg-base bg-transparent border-b border-bd-strong outline-none w-full"
           />
         ) : (
           <button
             onClick={startEditName}
-            className="text-[13px] font-semibold text-fg-base dark:text-fg-base-dark hover:text-fg-muted dark:hover:text-fg-subtle-dark transition-colors text-left truncate w-full"
+            className="text-[13px] font-semibold text-fg-base hover:text-fg-muted dark:hover:text-fg-subtle transition-colors text-left truncate w-full"
             title="Click to rename"
           >
             {projectName}
@@ -311,15 +311,15 @@ export function ProjectSidebar({ onBack, activeTab, onTabChange, selectedPalette
       </div>
 
       {/* ── Tab bar ── */}
-      <div className="flex border-b border-bd-base dark:border-bd-base-dark flex-shrink-0">
+      <div className="flex border-b border-bd-base flex-shrink-0">
         {(['colors', 'tokens'] as const).map((tab) => (
           <button
             key={tab}
             onClick={() => onTabChange(tab)}
             className={`flex-1 py-2 text-[11px] font-medium capitalize transition-colors ${
               activeTab === tab
-                ? 'text-fg-base dark:text-fg-base-dark border-b-2 border-fg-base dark:border-fg-base-dark -mb-px'
-                : 'text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-muted dark:hover:text-fg-muted-dark'
+                ? 'text-fg-base border-b-2 border-fg-base -mb-px'
+                : 'text-fg-placeholder hover:text-fg-muted'
             }`}
           >
             {tab}
@@ -340,21 +340,21 @@ export function ProjectSidebar({ onBack, activeTab, onTabChange, selectedPalette
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onSelectPalette(null) }}
             className={`flex items-center px-3 py-2 cursor-pointer transition-colors ${
               selectedPaletteId === null
-                ? 'bg-surface-neutral-subtle-active dark:bg-surface-neutral-subtle-active-dark/80'
-                : 'hover:bg-surface-neutral-subtle-active/60 dark:hover:bg-surface-neutral-subtle-active-dark/40'
+                ? 'bg-surface-neutral-subtle-active dark:bg-surface-neutral-subtle-active/80'
+                : 'hover:bg-surface-neutral-subtle-active/60 dark:hover:bg-surface-neutral-subtle-active/40'
             }`}
           >
             <span className={`text-[12px] leading-none ${
               selectedPaletteId === null
-                ? 'text-fg-base dark:text-fg-base-dark font-medium'
-                : 'text-fg-muted dark:text-fg-muted-dark'
+                ? 'text-fg-base font-medium'
+                : 'text-fg-muted'
             }`}>
               All colors
             </span>
           </div>
 
           {palettes.length === 0 && !showAdder && (
-            <p className="text-[11px] text-fg-placeholder dark:text-fg-placeholder-dark px-3 py-2">
+            <p className="text-[11px] text-fg-placeholder px-3 py-2">
               No colors yet.
             </p>
           )}
@@ -377,9 +377,9 @@ export function ProjectSidebar({ onBack, activeTab, onTabChange, selectedPalette
           {/* Inline hex adder */}
           {showAdder && (
             <div className="px-2 py-1.5">
-              <div className="flex items-center gap-1 rounded-md border border-bd-strong dark:border-bd-strong-dark bg-surface-base dark:bg-surface-base-dark px-2 h-8">
+              <div className="flex items-center gap-1 rounded-md border border-bd-strong bg-surface-base px-2 h-8">
                 <label
-                  className="relative w-4 h-4 rounded-sm flex-shrink-0 overflow-hidden border border-bd-base dark:border-bd-base-dark cursor-pointer"
+                  className="relative w-4 h-4 rounded-sm flex-shrink-0 overflow-hidden border border-bd-base cursor-pointer"
                   style={{ backgroundColor: sanitizeHex(adderValue)?.hex ?? '#808080' }}
                   title="Choose a color"
                 >
@@ -391,7 +391,7 @@ export function ProjectSidebar({ onBack, activeTab, onTabChange, selectedPalette
                     aria-label="Choose a color"
                   />
                 </label>
-                <span className="text-[11px] text-fg-placeholder dark:text-fg-placeholder-dark select-none">#</span>
+                <span className="text-[11px] text-fg-placeholder select-none">#</span>
                 <input
                   ref={adderRef}
                   type="text"
@@ -404,11 +404,11 @@ export function ProjectSidebar({ onBack, activeTab, onTabChange, selectedPalette
                     if (e.key === 'Enter') commitAdd(adderValue)
                     if (e.key === 'Escape') closeAdder()
                   }}
-                  className="flex-1 min-w-0 text-[11px] font-mono text-fg-base dark:text-fg-base-dark bg-transparent outline-none placeholder:text-fg-placeholder dark:placeholder:text-fg-placeholder-dark"
+                  className="flex-1 min-w-0 text-[11px] font-mono text-fg-base bg-transparent outline-none placeholder:text-fg-placeholder"
                 />
                 <button
                   onMouseDown={(e) => { e.preventDefault(); handleRandom() }}
-                  className="text-[10px] text-fg-muted dark:text-fg-muted-dark hover:text-fg-base dark:hover:text-fg-base-dark transition-colors flex-shrink-0"
+                  className="text-[10px] text-fg-muted hover:text-fg-base transition-colors flex-shrink-0"
                 >
                   Random
                 </button>
@@ -422,7 +422,7 @@ export function ProjectSidebar({ onBack, activeTab, onTabChange, selectedPalette
               onClick={openAdder}
               disabled={atLimit}
               title={atLimit ? `Maximum of ${PALETTE_LIMIT} palettes reached` : undefined}
-              className="flex items-center gap-1.5 w-full px-3 py-2 text-[12px] text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-muted dark:hover:text-fg-muted-dark disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              className="flex items-center gap-1.5 w-full px-3 py-2 text-[12px] text-fg-placeholder hover:text-fg-muted disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
               <IconPlus size={12} stroke={2} />
               Add color

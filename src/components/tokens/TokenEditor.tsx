@@ -44,11 +44,11 @@ function TreeConnector({ isLast }: { isLast: boolean }) {
     <div aria-hidden className="relative self-stretch flex-shrink-0" style={{ width: 18 }}>
       {/* Vertical line — stops at midpoint for last item, full height otherwise */}
       <div
-        className="absolute left-[5px] top-0 w-px bg-bd-base dark:bg-bd-base-dark opacity-40"
+        className="absolute left-[5px] top-0 w-px bg-bd-base opacity-40"
         style={{ bottom: isLast ? '50%' : 0 }}
       />
       {/* Horizontal elbow */}
-      <div className="absolute left-[5px] top-1/2 h-px w-[9px] bg-bd-base dark:bg-bd-base-dark opacity-40" />
+      <div className="absolute left-[5px] top-1/2 h-px w-[9px] bg-bd-base opacity-40" />
     </div>
   )
 }
@@ -99,14 +99,14 @@ export function StepPicker({
     <div
       ref={ref}
       style={{ position: 'fixed', top, bottom, left, zIndex: 9999, width: POPUP_WIDTH, maxHeight: maxH, overflowY: 'auto' }}
-      className="bg-surface-base dark:bg-surface-base-dark border border-bd-base dark:border-bd-base-dark rounded-lg shadow-lg p-2"
+      className="bg-surface-base border border-bd-base rounded-lg shadow-lg p-2"
     >
       <div className="flex flex-col gap-2">
         {palettes.map((palette) => {
           const steps = getActiveSteps(palette)
           return (
             <div key={palette.id} className="flex flex-col gap-1">
-              <span className="text-[9px] font-medium text-fg-placeholder dark:text-fg-placeholder-dark uppercase tracking-wide px-0.5">
+              <span className="text-[9px] font-medium text-fg-placeholder uppercase tracking-wide px-0.5">
                 {palette.name}
               </span>
               <div className="flex gap-[3px] flex-wrap">
@@ -118,7 +118,7 @@ export function StepPicker({
                       key={step.label}
                       title={`${palette.name} ${step.label} — ${step.hex}`}
                       onClick={() => { onSelect({ paletteId: palette.id, stepId: step.id, stepLabel: step.label }); onClose() }}
-                      className={`w-5 h-5 rounded flex-shrink-0 transition-transform hover:scale-110 ${isActive ? 'ring-2 ring-offset-1 ring-fg-base dark:ring-fg-base-dark' : ''}`}
+                      className={`w-5 h-5 rounded flex-shrink-0 transition-transform hover:scale-110 ${isActive ? 'ring-2 ring-offset-1 ring-fg-base' : ''}`}
                       style={{ backgroundColor: step.hex }}
                     />
                   )
@@ -130,7 +130,7 @@ export function StepPicker({
         {current && (
           <button
             onClick={() => { onClear(); onClose() }}
-            className="flex items-center gap-1 text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-danger dark:hover:text-fg-danger-dark pt-1 border-t border-bd-base dark:border-bd-base-dark transition-colors"
+            className="flex items-center gap-1 text-[10px] text-fg-placeholder hover:text-fg-danger pt-1 border-t border-bd-base transition-colors"
           >
             <IconX size={10} />
             Clear
@@ -172,7 +172,7 @@ function TokenRow({
     const base = 'w-5 h-5 rounded border flex-shrink-0 cursor-pointer transition-transform hover:scale-110'
     if (broken) return `${base} border-amber-400 dark:border-amber-500`
     if (!hex && isMissing) return `${base} border-dashed border-amber-400 dark:border-amber-500`
-    return `${base} border-bd-base dark:border-bd-base-dark`
+    return `${base} border-bd-base`
   }
 
   function openPicker(e: React.MouseEvent<HTMLButtonElement>, mode: 'light' | 'dark') {
@@ -186,13 +186,13 @@ function TokenRow({
       className={`flex items-center gap-2 py-1 group rounded ${
         isMissing && !token.light && !token.dark
           ? 'hover:bg-amber-50 dark:hover:bg-amber-950/20'
-          : 'hover:bg-surface-neutral-subtle-active/40 dark:hover:bg-surface-neutral-subtle-active-dark/20'
+          : 'hover:bg-surface-neutral-subtle-active/40 dark:hover:bg-surface-neutral-subtle-active/20'
       }`}
       style={{ paddingRight: 12, paddingLeft: connector ? 0 : 10 }}
     >
       {connector && <TreeConnector isLast={isLast ?? false} />}
 
-      <span className="flex-1 min-w-0 truncate text-[11px] font-mono text-fg-subtle dark:text-fg-subtle-dark">
+      <span className="flex-1 min-w-0 truncate text-[11px] font-mono text-fg-subtle">
         {label}
       </span>
 
@@ -205,7 +205,7 @@ function TokenRow({
       >
         {!lightHex && (
           <span className={`w-full h-full flex items-center justify-center text-[8px] ${
-            isMissing ? 'text-amber-400 dark:text-amber-500' : 'text-fg-placeholder dark:text-fg-placeholder-dark'
+            isMissing ? 'text-amber-400 dark:text-amber-500' : 'text-fg-placeholder'
           }`}>+</span>
         )}
       </button>
@@ -219,7 +219,7 @@ function TokenRow({
       >
         {!darkHex && (
           <span className={`w-full h-full flex items-center justify-center text-[8px] ${
-            isMissing ? 'text-amber-400 dark:text-amber-500' : 'text-fg-placeholder dark:text-fg-placeholder-dark'
+            isMissing ? 'text-amber-400 dark:text-amber-500' : 'text-fg-placeholder'
           }`}>+</span>
         )}
       </button>
@@ -281,17 +281,17 @@ function RoleSelector({
   const [open, setOpen] = useState(true)
 
   return (
-    <div className="border-b border-bd-base dark:border-bd-base-dark flex-shrink-0">
+    <div className="border-b border-bd-base flex-shrink-0">
       {/* Section header */}
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 w-full px-3 py-2 text-left hover:bg-surface-neutral-subtle-hover dark:hover:bg-surface-neutral-subtle-hover-dark transition-colors"
+        className="flex items-center gap-1.5 w-full px-3 py-2 text-left hover:bg-surface-neutral-subtle-hover transition-colors"
       >
         {open
-          ? <IconChevronDown size={10} className="text-fg-placeholder dark:text-fg-placeholder-dark flex-shrink-0" />
-          : <IconChevronRight size={10} className="text-fg-placeholder dark:text-fg-placeholder-dark flex-shrink-0" />
+          ? <IconChevronDown size={10} className="text-fg-placeholder flex-shrink-0" />
+          : <IconChevronRight size={10} className="text-fg-placeholder flex-shrink-0" />
         }
-        <span className="text-[10px] font-semibold text-fg-muted dark:text-fg-muted-dark uppercase tracking-wide flex-1">
+        <span className="text-[10px] font-semibold text-fg-muted uppercase tracking-wide flex-1">
           Palette roles
         </span>
         {missingRoles.length > 0 && (
@@ -330,7 +330,7 @@ function RoleSelector({
                 />
 
                 <span className={`text-[10px] w-[68px] flex-shrink-0 ${
-                  isMissing ? 'text-amber-600 dark:text-amber-400' : 'text-fg-subtle dark:text-fg-subtle-dark'
+                  isMissing ? 'text-amber-600 dark:text-amber-400' : 'text-fg-subtle'
                 }`}>
                   {label}
                 </span>
@@ -339,7 +339,7 @@ function RoleSelector({
                   value={currentPaletteId ?? ''}
                   onChange={(e) => { if (e.target.value) onAssignRole(role, e.target.value) }}
                   aria-label={`Palette for ${label}`}
-                  className="flex-1 min-w-0 text-[10px] bg-transparent text-fg-muted dark:text-fg-muted-dark border border-bd-base dark:border-bd-base-dark rounded px-1 py-[1px] cursor-pointer appearance-none truncate"
+                  className="flex-1 min-w-0 text-[10px] bg-transparent text-fg-muted border border-bd-base rounded px-1 py-[1px] cursor-pointer appearance-none truncate"
                 >
                   <option value="">—</option>
                   {palettes.map((p) => (
@@ -348,7 +348,7 @@ function RoleSelector({
                 </select>
               </div>
               {isMissing && <div className="px-3 pb-1.5 pl-[30px]">
-                <p className="text-[9px] leading-relaxed text-fg-placeholder dark:text-fg-placeholder-dark">{getSemanticRoleCopy(role).explanation}</p>
+                <p className="text-[9px] leading-relaxed text-fg-placeholder">{getSemanticRoleCopy(role).explanation}</p>
                 <p className="mt-0.5 text-[9px] text-amber-700 dark:text-amber-300">
                   {affectedIds.length} affected token{affectedIds.length === 1 ? '' : 's'}{representative.length > 0 ? ` · ${representative.map((token) => token.description).join(' · ')}` : ''}
                 </p>
@@ -404,13 +404,13 @@ function TokenGroupSection({
     <div className="flex flex-col">
       <button
         onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1.5 px-3 py-2 sticky top-0 bg-surface-sunken dark:bg-surface-sunken-dark z-10 hover:bg-surface-neutral-subtle-hover dark:hover:bg-surface-neutral-subtle-hover-dark transition-colors w-full text-left"
+        className="flex items-center gap-1.5 px-3 py-2 sticky top-0 bg-surface-sunken z-10 hover:bg-surface-neutral-subtle-hover transition-colors w-full text-left"
       >
         {open
-          ? <IconChevronDown size={10} className="text-fg-placeholder dark:text-fg-placeholder-dark flex-shrink-0" />
-          : <IconChevronRight size={10} className="text-fg-placeholder dark:text-fg-placeholder-dark flex-shrink-0" />
+          ? <IconChevronDown size={10} className="text-fg-placeholder flex-shrink-0" />
+          : <IconChevronRight size={10} className="text-fg-placeholder flex-shrink-0" />
         }
-        <span className="text-[10px] font-semibold text-fg-muted dark:text-fg-muted-dark uppercase tracking-wide flex-1">
+        <span className="text-[10px] font-semibold text-fg-muted uppercase tracking-wide flex-1">
           {group.name}
         </span>
         {missingCount > 0 && (
@@ -419,7 +419,7 @@ function TokenGroupSection({
             {missingCount}
           </span>
         )}
-        <span className="text-[9px] text-fg-placeholder dark:text-fg-placeholder-dark ml-1">
+        <span className="text-[9px] text-fg-placeholder ml-1">
           {group.tokens.length}
         </span>
       </button>
@@ -433,7 +433,7 @@ function TokenGroupSection({
               <div key={node.label}>
                 {/* Branch label */}
                 <div className="flex items-center px-3 pt-1.5 pb-0.5">
-                  <span className="text-[9px] font-medium text-fg-placeholder dark:text-fg-placeholder-dark uppercase tracking-wider">
+                  <span className="text-[9px] font-medium text-fg-placeholder uppercase tracking-wider">
                     {node.label}
                   </span>
                 </div>
@@ -478,21 +478,21 @@ export function TokenEditor({ project, theme, palettes, missingRoles, onSuggest,
     return (
       <div className="flex flex-col flex-1 items-center justify-center gap-4 p-8 text-center">
         <div className="flex flex-col gap-1.5">
-          <p className="text-[13px] font-medium text-fg-base dark:text-fg-base-dark">No tokens yet</p>
-          <p className="text-[11px] text-fg-placeholder dark:text-fg-placeholder-dark max-w-xs">
+          <p className="text-[13px] font-medium text-fg-base">No tokens yet</p>
+          <p className="text-[11px] text-fg-placeholder max-w-xs">
             Generate a starter token set from your palettes, then adjust the mappings.
           </p>
         </div>
         <button
           onClick={onSuggest}
           disabled={palettes.length === 0}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg bg-surface-neutral-strong-rest dark:bg-surface-neutral-strong-rest-dark text-fg-inverted dark:text-fg-inverted-dark text-[12px] font-medium hover:bg-surface-neutral-strong-hover dark:hover:bg-surface-neutral-strong-hover-dark disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="flex items-center gap-2 px-4 py-2 rounded-lg bg-surface-neutral-strong-rest text-fg-inverted text-[12px] font-medium hover:bg-surface-neutral-strong-hover disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           <IconSparkles size={13} />
           Generate tokens
         </button>
         {palettes.length === 0 && (
-          <p className="text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark">Add palettes first.</p>
+          <p className="text-[10px] text-fg-placeholder">Add palettes first.</p>
         )}
       </div>
     )
@@ -501,15 +501,15 @@ export function TokenEditor({ project, theme, palettes, missingRoles, onSuggest,
   return (
     <div className="flex flex-col flex-1 overflow-hidden">
       {/* Header */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-bd-base dark:border-bd-base-dark flex-shrink-0">
-        <span className="text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark">Token</span>
+      <div className="flex items-center justify-between px-3 py-2 border-b border-bd-base flex-shrink-0">
+        <span className="text-[10px] text-fg-placeholder">Token</span>
         <div className="flex items-center gap-3">
-          <span className="text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark">L</span>
-          <span className="text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark">D</span>
+          <span className="text-[10px] text-fg-placeholder">L</span>
+          <span className="text-[10px] text-fg-placeholder">D</span>
           <button
             onClick={onSuggest}
             title="Re-suggest from current palettes"
-            className="flex items-center gap-1 text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-muted dark:hover:text-fg-muted-dark transition-colors ml-1"
+            className="flex items-center gap-1 text-[10px] text-fg-placeholder hover:text-fg-muted transition-colors ml-1"
           >
             <IconRefresh size={11} />
             Sync

@@ -46,7 +46,7 @@ export function ProjectCard({ project, onOpen, onRename, onRemove }: Props) {
     : `${project.palettes.length} palette${project.palettes.length === 1 ? '' : 's'}`
 
   return (
-    <div className="group relative w-full rounded-xl border border-bd-base dark:border-bd-base-dark bg-surface-base dark:bg-surface-base-dark hover:border-bd-strong dark:hover:border-bd-strong-dark hover:shadow-sm transition-all overflow-hidden">
+    <div className="group relative w-full rounded-xl border border-bd-base bg-surface-base hover:border-bd-strong hover:shadow-sm transition-all overflow-hidden">
 
       {/* Color preview strip */}
       <div className="flex h-16 w-full">
@@ -76,12 +76,12 @@ export function ProjectCard({ project, onOpen, onRename, onRemove }: Props) {
             onBlur={commitRename}
             onKeyDown={handleKeyDown}
             onClick={(e) => e.stopPropagation()}
-            className="w-full font-semibold text-fg-base dark:text-fg-base-dark bg-transparent border-b border-bd-strong dark:border-bd-strong-dark outline-none"
+            className="w-full font-semibold text-fg-base bg-transparent border-b border-bd-strong outline-none"
           />
         ) : (
-          <p className="font-semibold text-fg-base dark:text-fg-base-dark truncate">{project.name}</p>
+          <p className="font-semibold text-fg-base truncate">{project.name}</p>
         )}
-        <p className="text-xs text-fg-placeholder dark:text-fg-placeholder-dark mt-1">
+        <p className="text-xs text-fg-placeholder mt-1">
           {paletteMeta}{' · '}{formatDate(project.updatedAt)}
         </p>
       </button>
