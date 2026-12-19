@@ -8,6 +8,7 @@ import { generatePaletteForMode } from '../../lib/generatePalette'
 import { getActiveSteps, type Project } from '../../types/project'
 import { captureCurve, curveSemanticPosition, realizeCurvePreview } from '../../lib/savedCurves'
 import { useProjectStore } from '../../store/useProjectStore'
+import { toast } from 'sonner'
 
 const backgrounds = { light: '#ffffff', dark: '#000000' }
 
@@ -195,5 +196,26 @@ describe('curve editor interactions', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Replace' }))
     expect(useProjectStore.getState().activeProject!.palettes[0]!.curveBindings?.chroma).toBe(newCurve.id)
+  })
+  it('says how many locked steps kept their color when a curve is applied', () => {
+    const palette = generatePaletteForMode('#b45309', 10, backgrounds, [], 'light')
+    const curve = captureCurve(palette, 'chroma', 'Muted')
+    const steps = palette.modes.light.map((step, index) => (index === 1 || index === 7 ? { ...step, locked: true } : step))
+    const lockedPalette = { ...palette, modes: { ...palette.modes, light: steps } }
+    const project: Project = {
+      id: 'kept-locks-project', name: 'Kept locks', previewMode: 'light', stepCount: 10, backgrounds,
+      lightnessRange: { lightest: 0.97, darkest: 0.12 }, palettes: [lockedPalette],
+      savedCurves: [curve], curveSets: [], createdAt: 1, updatedAt: 1,
+    }
+    useProjectStore.setState({ activeProject: project, libraryProjects: [project], curvePreview: null, curvePreviewKind: null })
+    const success = vi.spyOn(toast, 'success')
+    render(<CurveLibrary palette={lockedPalette} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Apply Muted' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Apply to 1' }))
+
+    expect(success).toHaveBeenCalledWith('Muted applied and linked to 1 color.', {
+      description: '2 locked steps kept their color. Unlock them to follow the curve.',
+    })
   })
 })

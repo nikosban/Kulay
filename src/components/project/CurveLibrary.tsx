@@ -88,10 +88,15 @@ export function CurveLibrary({
         return
       }
     }
-    if (applyTarget.kind === 'curve') applySavedCurve(selectedPaletteIds, applyTarget.id)
-    else applyCurveSet(selectedPaletteIds, applyTarget.id)
+    const kept = applyTarget.kind === 'curve'
+      ? applySavedCurve(selectedPaletteIds, applyTarget.id)
+      : applyCurveSet(selectedPaletteIds, applyTarget.id)
     const count = selectedPaletteIds.length
-    toast.success(`${applyTarget.name} applied and linked to ${count} ${count === 1 ? 'color' : 'colors'}.`)
+    toast.success(`${applyTarget.name} applied and linked to ${count} ${count === 1 ? 'color' : 'colors'}.`, {
+      description: kept > 0
+        ? `${kept} locked ${kept === 1 ? 'step' : 'steps'} kept ${kept === 1 ? 'its' : 'their'} color. Unlock ${kept === 1 ? 'it' : 'them'} to follow the curve.`
+        : undefined,
+    })
     setApplyTarget(null)
     setReplacementTargets([])
   }

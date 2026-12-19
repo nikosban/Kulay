@@ -109,8 +109,10 @@ interface ProjectStore {
   detachSavedCurve: (paletteId: string, type: CurveType) => void
   saveCurve: (paletteId: string, type: CurveType, name: string) => string | null
   saveCurveSet: (paletteId: string, name: string) => string | null
-  applySavedCurve: (paletteIds: string[], curveId: string) => void
-  applyCurveSet: (paletteIds: string[], setId: string) => void
+  /** Returns how many locked steps kept their color. */
+  applySavedCurve: (paletteIds: string[], curveId: string) => number
+  /** Returns how many locked steps kept their color. */
+  applyCurveSet: (paletteIds: string[], setId: string) => number
   autoUpdatePaletteAction: (paletteId: string) => void
   adjustStepForWcagTargetAction: (paletteId: string, stepId: string, targetRatio: number, backgroundHex: string) => void
   insertStep: (paletteId: string, leftStepId: string | null, rightStepId: string | null) => void
@@ -318,6 +320,7 @@ function updateLocalCurveCorrection(
   stepId: string,
   desiredValue: number,
   backgrounds: Project['backgrounds'],
+  editedStepIds?: ReadonlySet<string>,
 ): Palette {
   const mode = palette.activeMode
   const steps = getActiveSteps(palette)
@@ -346,7 +349,7 @@ function updateLocalCurveCorrection(
       [mode]: points,
     },
   }
-  return applyCurveAsset({ ...palette, curveCorrections }, curve, backgrounds)
+  return applyCurveAsset({ ...palette, curveCorrections }, curve, backgrounds, editedStepIds)
 }
 
 function hasMeaningfulCorrection(points: CurveCorrectionPoint[] | undefined): boolean {
@@ -381,6 +384,26 @@ function clearLocalCurveCorrections(palette: Palette, type?: CurveType): Palette
   const curveCorrections = { ...palette.curveCorrections }
   delete curveCorrections[type]
   return { ...palette, curveCorrections: Object.keys(curveCorrections).length > 0 ? curveCorrections : undefined }
+}
+
+/** Locked steps in the visible mode of the target palettes; saved curves leave them as they are. */
+function countKeptLocks(palettes: Palette[], targetIds: ReadonlySet<string>): number {
+  return palettes
+    .filter((palette) => targetIds.has(palette.id))
+    .reduce((total, palette) => total + getActiveSteps(palette).filter((step) => step.locked && !step.isBase).length, 0)
+}
+
+function correctedStepIds(palette: Palette, type: CurveType): Set<string> {
+  const corrections = palette.curveCorrections?.[type]
+  return new Set((['light', 'dark'] as const).flatMap((mode) => (palette.modes[mode] ?? [])
+    .filter((step) => Math.abs(sampleCurveCorrection(corrections?.[mode], curveSemanticPosition(step, mode))) > 0.0001)
+    .map((step) => step.id)))
+}
+
+// Resetting an override is a direct edit, so it also returns locked steps to the curve.
+function resetStepsToCurve(palette: Palette, type: CurveType, stepIds: ReadonlySet<string>, project: Project): Palette {
+  const curve = project.savedCurves?.find((candidate) => candidate.id === palette.curveBindings?.[type])
+  return curve ? applyCurveAsset(palette, curve, project.backgrounds, stepIds) : palette
 }
 
 function appendCurveHistory(history: CurveEditHistoryEntry[], entry: CurveEditHistoryEntry): CurveEditHistoryEntry[] {
@@ -828,7 +851,7 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
     if (boundCurve) {
       const palettes = activeProject.palettes.map((candidate) => candidate.id === paletteId
         ? materializeBoundCurves(
-            updateLocalCurveCorrection(candidate, boundCurve, steps[stepIndex]!.id, constrainedValue, activeProject.backgrounds),
+            updateLocalCurveCorrection(candidate, boundCurve, stepId, constrainedValue, activeProject.backgrounds, new Set([stepId])),
             activeProject,
           )
         : candidate)
@@ -870,7 +893,7 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
     if (!before || !before.curveBindings?.[type]) return
     const reset = resetLocalCurveCorrectionPoint(before, type, stepId)
     if (reset === before) return
-    const after = materializeBoundCurves(reset, activeProject)
+    const after = materializeBoundCurves(resetStepsToCurve(reset, type, new Set([stepId]), activeProject), activeProject)
     const updated = applyPaletteVersion(activeProject, after)
     set((state) => ({
       activeProject: updated,
@@ -888,7 +911,8 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
     if (!activeProject) return
     const before = activeProject.palettes.find((palette) => palette.id === paletteId)
     if (!before?.curveCorrections?.[type]) return
-    const after = materializeBoundCurves(clearLocalCurveCorrections(before, type), activeProject)
+    const cleared = resetStepsToCurve(clearLocalCurveCorrections(before, type), type, correctedStepIds(before, type), activeProject)
+    const after = materializeBoundCurves(cleared, activeProject)
     const updated = applyPaletteVersion(activeProject, after)
     set((state) => ({
       activeProject: updated,
@@ -906,7 +930,11 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
     if (!activeProject) return
     const before = activeProject.palettes.find((palette) => palette.id === paletteId)
     if (!before?.curveCorrections) return
-    const after = materializeBoundCurves(clearLocalCurveCorrections(before), activeProject)
+    const cleared = (['lightness', 'chroma', 'hue'] as CurveType[]).reduce(
+      (current, type) => resetStepsToCurve(current, type, correctedStepIds(before, type), activeProject),
+      clearLocalCurveCorrections(before),
+    )
+    const after = materializeBoundCurves(cleared, activeProject)
     const updated = applyPaletteVersion(activeProject, after)
     set((state) => ({
       activeProject: updated,
@@ -1135,33 +1163,35 @@ export const useProjectStore = create<ProjectStore>((rawSet, get) => {
 
   applySavedCurve: (paletteIds, curveId) => {
     const { activeProject } = get()
-    if (!activeProject) return
+    if (!activeProject) return 0
     const curve = activeProject.savedCurves?.find((candidate) => candidate.id === curveId)
     const targetIds = new Set(paletteIds)
-    if (!curve || targetIds.size === 0) return
+    if (!curve || targetIds.size === 0) return 0
     const palettes = activeProject.palettes.map((palette) => targetIds.has(palette.id)
       ? applyCurveAsset(palette, curve, activeProject.backgrounds)
       : palette)
     const updated = { ...activeProject, palettes, updatedAt: Date.now() }
     set((state) => ({ activeProject: updated, isDirty: true, libraryProjects: patchLibrary(state.libraryProjects, updated) }))
+    return countKeptLocks(activeProject.palettes, targetIds)
   },
 
   applyCurveSet: (paletteIds, setId) => {
     const { activeProject } = get()
-    if (!activeProject) return
+    if (!activeProject) return 0
     const curveSet = activeProject.curveSets?.find((candidate) => candidate.id === setId)
     const targetIds = new Set(paletteIds)
-    if (!curveSet || targetIds.size === 0) return
+    if (!curveSet || targetIds.size === 0) return 0
     const curves = (['lightness', 'chroma', 'hue'] as CurveType[]).map((type) =>
       activeProject.savedCurves?.find((curve) => curve.id === curveSet.curveIds[type]),
     )
-    if (curves.some((curve) => !curve)) return
+    if (curves.some((curve) => !curve)) return 0
     const palettes = activeProject.palettes.map((palette) => {
       if (!targetIds.has(palette.id)) return palette
       return curves.reduce((current, curve) => applyCurveAsset(current, curve!, activeProject.backgrounds), palette)
     })
     const updated = { ...activeProject, palettes, updatedAt: Date.now() }
     set((state) => ({ activeProject: updated, isDirty: true, libraryProjects: patchLibrary(state.libraryProjects, updated) }))
+    return countKeptLocks(activeProject.palettes, targetIds)
   },
 
   autoUpdatePaletteAction: (paletteId: string) => {

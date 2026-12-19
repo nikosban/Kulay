@@ -146,18 +146,22 @@ export function generateModeSteps(
   return harmonizedSteps.map((hs, i) => {
     const [L, C, H] = clampToGamut(hs.L, hs.C, hs.H)
     const hex = i === baseIndex ? inputHex : oklchToHex(L, C, H)
-    const curveValues = curveValuesFromOklch(hs.L, hs.C, hs.H, inputH)
-    if (i === baseIndex) Object.assign(curveValues, curveValuesFromOklch(inputL, inputC, inputH, inputH))
+    const isBase = i === baseIndex
+    // The base keeps the input hex, so its stored color must describe that hex
+    // rather than the boosted, hue-shifted value the ramp passes through.
+    const curveValues = isBase
+      ? curveValuesFromOklch(inputL, inputC, inputH, inputH)
+      : curveValuesFromOklch(hs.L, hs.C, hs.H, inputH)
     return makeStep(
       hex,
       stepLabels[i] ?? Math.round((i * 100) / (n - 1)),
-      i === baseIndex,
+      isBase,
       false,
       backgrounds,
       i / (n - 1),
       undefined,
       curveValues,
-      { l: L, c: C, h: H },
+      isBase ? { l: inputL, c: inputC, h: inputH } : { l: L, c: C, h: H },
     )
   })
 }
