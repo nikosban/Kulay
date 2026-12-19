@@ -5,8 +5,7 @@
 /* ── Theme base — ensures full-viewport bg matches the active theme ── */
 /* Theme tokens as RGB channels so Tailwind opacity modifiers (bg-x/50) work.
    Light values in :root, dark overrides under .dark (toggled by ThemeProvider).
-   .light / .dark can also scope a subtree to one theme (used by the playground).
-   Keep in sync with the *-dark literals in tailwind.config.ts. */
+   .light / .dark can also scope a subtree to one theme (used by the playground). */
 @layer base {
   :root, .light {
     --surface-page: 249 250 251;

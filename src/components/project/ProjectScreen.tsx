@@ -4,6 +4,7 @@ import { useProjectStore } from "../../store/useProjectStore";
 import { DEFAULT_LABEL_SCALE, LABEL_SCALE_PRESETS, getActiveSteps } from "../../types/project";
 import type { Palette } from "../../types/project";
 import { useTheme } from "../../contexts/ThemeContext";
+import { Button, SegmentedControl } from "../../ui";
 import { useAutoSave } from "../../hooks/useAutoSave";
 import { useBeforeUnload } from "../../hooks/useBeforeUnload";
 import { ConfirmLeaveModal } from "../ui/ConfirmLeaveModal";
@@ -28,6 +29,24 @@ import { planProjectStepCount, type RemappingStrategy, type StructuralProjectPla
 const MIN_STEPS = 2;
 const MAX_STEPS = 20;
 
+const LABEL_SCALE_OPTIONS = [
+  ...LABEL_SCALE_PRESETS.map((scale) => ({
+    value: scale,
+    label: <span className="font-mono">{scale.replace("-", "–")}</span>,
+  })),
+  { value: "custom" as const, label: "Custom", title: "Edit the column labels in the table" },
+];
+
+const TABLE_VIEW_OPTIONS = [
+  { value: "expanded", label: <IconTable size={13} stroke={1.75} />, title: "Expanded" },
+  { value: "collapsed", label: <IconLayoutGrid size={13} stroke={1.75} />, title: "Collapsed" },
+] as const;
+
+const PREVIEW_MODE_OPTIONS = [
+  { value: "light", label: <span className="capitalize">light</span> },
+  { value: "dark", label: <span className="capitalize">dark</span> },
+] as const;
+
 // ── Compact background picker for the header ─────────────────────────────────
 
 function CompactBgInput({ value, label, onCommit }: {
@@ -49,9 +68,9 @@ function CompactBgInput({ value, label, onCommit }: {
 
   return (
     <div className="flex items-center gap-1.5">
-      <span className="text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark select-none">{label}</span>
+      <span className="text-[10px] text-fg-placeholder select-none">{label}</span>
       <div
-        className="relative w-4 h-4 rounded flex-shrink-0 overflow-hidden cursor-pointer border border-bd-base dark:border-bd-hover-dark"
+        className="relative w-4 h-4 rounded flex-shrink-0 overflow-hidden cursor-pointer border border-bd-base dark:border-bd-hover"
         style={{ backgroundColor: value }}
       >
         <input
@@ -63,10 +82,10 @@ function CompactBgInput({ value, label, onCommit }: {
         />
       </div>
       <div className="flex items-center">
-        <span className="text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark select-none mr-0.5">#</span>
+        <span className="text-[10px] text-fg-placeholder select-none mr-0.5">#</span>
         <input
           type="text"
-          className="w-14 text-[11px] font-mono text-fg-subtle dark:text-fg-subtle-dark bg-transparent outline-none"
+          className="w-14 text-[11px] font-mono text-fg-subtle bg-transparent outline-none"
           value={editing ? inputVal : value.slice(1).toUpperCase()}
           maxLength={8}
           spellCheck={false}
@@ -128,7 +147,7 @@ function EditableColumnLabel({ index, label, previous, next, onChange }: {
         ref={buttonRef}
         type="button"
         aria-label={`${name} (currently ${label})`}
-        className="w-full truncate rounded py-2 hover:bg-surface-neutral-subtle-hover hover:text-fg-base dark:hover:bg-surface-neutral-subtle-hover-dark dark:hover:text-fg-base-dark"
+        className="w-full truncate rounded py-2 hover:bg-surface-neutral-subtle-hover hover:text-fg-base"
         onClick={() => setDraft(String(label))}
       >
         {label}
@@ -143,7 +162,7 @@ function EditableColumnLabel({ index, label, previous, next, onChange }: {
       type="number"
       step="any"
       value={draft}
-      className="w-full rounded border border-bd-base bg-surface-base py-[7px] text-center text-fg-base [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none dark:border-bd-base-dark dark:bg-surface-base-dark dark:text-fg-base-dark"
+      className="w-full rounded border border-bd-base bg-surface-base py-[7px] text-center text-fg-base [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
       onFocus={(event) => event.currentTarget.select()}
       onChange={(event) => {
         event.currentTarget.setCustomValidity("");
@@ -214,12 +233,12 @@ function ColorTable({ palettes, collapsed, onSelectPalette, onSelectAndOpenStep,
   return (
     <div className="flex-1 overflow-auto">
       {/* Sticky header row */}
-      <div className="flex sticky top-0 z-10 bg-surface-page dark:bg-surface-page-dark border-b border-bd-base dark:border-bd-base-dark" style={{ minWidth }}>
+      <div className="flex sticky top-0 z-10 bg-surface-page border-b border-bd-base" style={{ minWidth }}>
         <div className="w-36 flex-shrink-0" />
         {columnLabels.map((label, index) => (
           <div
             key={index}
-            className="min-w-0 flex-1 text-center text-[10px] font-mono text-fg-placeholder dark:text-fg-placeholder-dark"
+            className="min-w-0 flex-1 text-center text-[10px] font-mono text-fg-placeholder"
           >
             {onEditLabel && index > 0 ? (
               <EditableColumnLabel
@@ -241,16 +260,16 @@ function ColorTable({ palettes, collapsed, onSelectPalette, onSelectAndOpenStep,
           <div
             key={palette.id}
             ref={(el) => attachRef(el, palette.id)}
-            className={`flex items-stretch border-b border-bd-base dark:border-bd-base-dark group ${highlightedPaletteIds?.has(palette.id) ? 'ring-2 ring-inset ring-fg-base/30 dark:ring-fg-base-dark/40' : ''}`}
+            className={`flex items-stretch border-b border-bd-base group ${highlightedPaletteIds?.has(palette.id) ? 'ring-2 ring-inset ring-fg-base/30 dark:ring-fg-base/40' : ''}`}
             style={{ minWidth }}
             aria-label={highlightedPaletteIds?.has(palette.id) ? `${palette.name}, affected by shared curve edit` : palette.name}
           >
             {/* Name cell */}
             <div
-              className="w-36 flex-shrink-0 flex items-center px-4 cursor-pointer hover:bg-surface-neutral-subtle-hover dark:hover:bg-surface-neutral-subtle-hover-dark transition-colors"
+              className="w-36 flex-shrink-0 flex items-center px-4 cursor-pointer hover:bg-surface-neutral-subtle-hover transition-colors"
               onClick={() => onSelectPalette(palette.id)}
             >
-              <span className="text-[12px] font-medium text-fg-subtle dark:text-fg-subtle-dark truncate">
+              <span className="text-[12px] font-medium text-fg-subtle truncate">
                 {palette.name}
               </span>
             </div>
@@ -423,6 +442,20 @@ export function ProjectScreen() {
     setStructuralPlan(result);
   }
 
+  function handleLabelScaleChange(scale: typeof LABEL_SCALE_PRESETS[number] | "custom") {
+    if (scale !== "custom") {
+      setLabelScale(scale);
+      return;
+    }
+    setTableCollapsed(false);
+    if (typeof labelScale === "object") return;
+    const labels = getActiveSteps(relabelPalette(palettes[0]!, labelScale)).map((step) => step.label);
+    const end = labels[labels.length - 1];
+    setLabelScale(activeProject?.customLabelScale ?? (end && labels.length > 1
+      ? { end, labels }
+      : { end: labelScale === "50-100" ? 100 : 1000 }));
+  }
+
   function commitStructuralPlan() {
     if (!structuralPlan) return;
     if (applyStructuralPlan(structuralPlan)) {
@@ -467,7 +500,7 @@ export function ProjectScreen() {
   }
 
   return (
-    <div className="h-screen flex overflow-hidden bg-surface-page dark:bg-surface-page-dark">
+    <div className="h-screen flex overflow-hidden bg-surface-page">
 
       {/* ── Left sidebar ── */}
       <ProjectSidebar
@@ -516,78 +549,32 @@ export function ProjectScreen() {
 
               {palettes.length === 0 ? (
                 <div className="flex-1 flex items-center justify-center">
-                  <p className="text-sm text-fg-placeholder dark:text-fg-placeholder-dark">
+                  <p className="text-sm text-fg-placeholder">
                     Add a color from the sidebar to get started.
                   </p>
                 </div>
               ) : (
                 <>
                   {/* Toolbar */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-bd-base dark:border-bd-base-dark flex-shrink-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-bd-base flex-shrink-0">
 
                     {/* Label scale selector */}
-                    <div role="group" aria-label="Label scale" className="flex items-center rounded-md border border-bd-base dark:border-bd-base-dark overflow-hidden">
-                      {LABEL_SCALE_PRESETS.map((scale) => (
-                        <button
-                          key={scale}
-                          aria-pressed={labelScale === scale}
-                          onClick={() => setLabelScale(scale)}
-                          className={`px-2.5 h-7 text-[11px] font-mono transition-colors ${
-                            labelScale === scale
-                              ? "bg-surface-neutral-subtle-active dark:bg-surface-neutral-subtle-active-dark text-fg-base dark:text-fg-base-dark"
-                              : "text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-subtle-dark"
-                          }`}
-                        >
-                          {scale.replace("-", "–")}
-                        </button>
-                      ))}
-                      <button
-                        aria-pressed={typeof labelScale === "object"}
-                        title="Edit the column labels in the table"
-                        onClick={() => {
-                          setTableCollapsed(false);
-                          if (typeof labelScale === "object") return;
-                          const labels = getActiveSteps(relabelPalette(palettes[0]!, labelScale)).map((step) => step.label);
-                          const end = labels[labels.length - 1];
-                          setLabelScale(activeProject?.customLabelScale ?? (end && labels.length > 1
-                            ? { end, labels }
-                            : { end: labelScale === "50-100" ? 100 : 1000 }));
-                        }}
-                        className={`px-2.5 h-7 text-[11px] transition-colors ${
-                          typeof labelScale === "object"
-                            ? "bg-surface-neutral-subtle-active dark:bg-surface-neutral-subtle-active-dark text-fg-base dark:text-fg-base-dark"
-                            : "text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-subtle-dark"
-                        }`}
-                      >
-                        Custom
-                      </button>
-                    </div>
+                    <SegmentedControl
+                      aria-label="Label scale"
+                      size="md"
+                      options={LABEL_SCALE_OPTIONS}
+                      value={typeof labelScale === "object" ? "custom" : labelScale}
+                      onChange={handleLabelScaleChange}
+                    />
 
                     {/* View toggle */}
-                    <div className="flex items-center rounded-md border border-bd-base dark:border-bd-base-dark overflow-hidden">
-                      <button
-                        onClick={() => setTableCollapsed(false)}
-                        title="Expanded"
-                        className={`w-7 h-7 flex items-center justify-center transition-colors ${
-                          !tableCollapsed
-                            ? "bg-surface-neutral-subtle-active dark:bg-surface-neutral-subtle-active-dark text-fg-base dark:text-fg-base-dark"
-                            : "text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-subtle-dark"
-                        }`}
-                      >
-                        <IconTable size={13} stroke={1.75} />
-                      </button>
-                      <button
-                        onClick={() => setTableCollapsed(true)}
-                        title="Collapsed"
-                        className={`w-7 h-7 flex items-center justify-center transition-colors ${
-                          tableCollapsed
-                            ? "bg-surface-neutral-subtle-active dark:bg-surface-neutral-subtle-active-dark text-fg-base dark:text-fg-base-dark"
-                            : "text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-subtle-dark"
-                        }`}
-                      >
-                        <IconLayoutGrid size={13} stroke={1.75} />
-                      </button>
-                    </div>
+                    <SegmentedControl
+                      aria-label="Table view"
+                      iconOnly
+                      options={TABLE_VIEW_OPTIONS}
+                      value={tableCollapsed ? "collapsed" : "expanded"}
+                      onChange={(view) => setTableCollapsed(view === "collapsed")}
+                    />
 
                   </div>
 
@@ -612,30 +599,28 @@ export function ProjectScreen() {
 
       {/* ── Persistent right inspector ── */}
       {inspectorCollapsed ? (
-        <aside className="w-9 flex-shrink-0 border-l border-bd-base dark:border-bd-base-dark bg-surface-sunken dark:bg-surface-sunken-dark flex flex-col items-center">
-          <button
-            type="button"
+        <aside className="w-9 flex-shrink-0 border-l border-bd-base bg-surface-sunken flex flex-col items-center">
+          <Button
             onClick={() => setInspectorCollapsed(false)}
             title="Expand inspector"
             aria-label="Expand inspector"
-            className="mt-2 w-7 h-7 flex items-center justify-center rounded text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-subtle-dark hover:bg-surface-neutral-subtle-active dark:hover:bg-surface-neutral-subtle-active-dark transition-colors"
+            variant="quiet" size="xs" iconOnly className="mt-2"
           >
             <IconChevronLeft size={14} stroke={1.75} />
-          </button>
+          </Button>
         </aside>
       ) : activeTab === 'tokens' ? (
-        <aside className="flex w-[300px] flex-shrink-0 flex-col overflow-hidden border-l border-bd-base bg-surface-sunken dark:border-bd-base-dark dark:bg-surface-sunken-dark">
-          <div className="flex items-center gap-2 border-b border-bd-base px-3 py-2.5 dark:border-bd-base-dark">
-            <span className="flex-1 text-[13px] font-semibold text-fg-base dark:text-fg-base-dark">Components</span>
-            <button
-              type="button"
+        <aside className="flex w-[300px] flex-shrink-0 flex-col overflow-hidden border-l border-bd-base bg-surface-sunken">
+          <div className="flex items-center gap-2 border-b border-bd-base px-3 py-2.5">
+            <span className="flex-1 text-[13px] font-semibold text-fg-base">Components</span>
+            <Button
               onClick={() => setInspectorCollapsed(true)}
               title="Collapse inspector"
               aria-label="Collapse inspector"
-              className="flex h-7 w-7 items-center justify-center rounded text-fg-placeholder transition-colors hover:bg-surface-neutral-subtle-active hover:text-fg-subtle dark:text-fg-placeholder-dark dark:hover:bg-surface-neutral-subtle-active-dark dark:hover:text-fg-subtle-dark"
+              variant="quiet" size="xs" iconOnly
             >
               <IconChevronRight size={14} stroke={1.75} />
-            </button>
+            </Button>
           </div>
           <TokenComponentsInspector selected={selectedTokenComponent} onSelect={setSelectedTokenComponent} />
         </aside>
@@ -662,23 +647,22 @@ export function ProjectScreen() {
           onClose={() => setInspectorCollapsed(true)}
         />
       ) : (
-        <aside className="w-[300px] flex-shrink-0 border-l border-bd-base dark:border-bd-base-dark bg-surface-sunken dark:bg-surface-sunken-dark flex flex-col overflow-y-auto">
-          <div className="flex items-center gap-2 px-3 py-2.5 border-b border-bd-base dark:border-bd-base-dark">
-            <span className="flex-1 text-[13px] font-semibold text-fg-base dark:text-fg-base-dark">
+        <aside className="w-[300px] flex-shrink-0 border-l border-bd-base bg-surface-sunken flex flex-col overflow-y-auto">
+          <div className="flex items-center gap-2 px-3 py-2.5 border-b border-bd-base">
+            <span className="flex-1 text-[13px] font-semibold text-fg-base">
               Inspector
             </span>
-            <button
-              type="button"
+            <Button
               onClick={() => setInspectorCollapsed(true)}
               title="Collapse inspector"
               aria-label="Collapse inspector"
-              className="w-7 h-7 flex items-center justify-center rounded text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-subtle-dark hover:bg-surface-neutral-subtle-active dark:hover:bg-surface-neutral-subtle-active-dark transition-colors"
+              variant="quiet" size="xs" iconOnly
             >
               <IconChevronRight size={14} stroke={1.75} />
-            </button>
+            </Button>
           </div>
           <div className="flex-1 flex items-center justify-center px-6 text-center">
-            <p className="text-[11px] leading-relaxed text-fg-placeholder dark:text-fg-placeholder-dark">
+            <p className="text-[11px] leading-relaxed text-fg-placeholder">
               {selectedPalette
                   ? 'Select a curve point or color step to inspect and edit it.'
                   : 'Select a color or saved curve to begin editing.'}
@@ -688,11 +672,11 @@ export function ProjectScreen() {
       )}
 
       {/* ── Floating toolbar ── */}
-      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 p-2 rounded-2xl border border-bd-base dark:border-bd-base-dark bg-surface-base dark:bg-surface-base-dark shadow-lg shadow-black/10 dark:shadow-black/40">
+      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 p-2 rounded-2xl border border-bd-base bg-surface-base shadow-lg shadow-black/10 dark:shadow-black/40">
 
         {palettes.length > 0 && backgrounds && (
           <>
-            <div className="flex items-center rounded-lg border border-bd-base dark:border-bd-base-dark h-7 px-2">
+            <div className="flex items-center rounded-lg border border-bd-base h-7 px-2">
               <CompactBgInput
                 value={previewMode === 'dark' ? backgrounds.dark : backgrounds.light}
                 label={previewMode === 'dark' ? "Dark bg" : "Light bg"}
@@ -702,7 +686,7 @@ export function ProjectScreen() {
                 )}
               />
             </div>
-            <div className="w-px h-4 bg-bd-base dark:bg-bd-base-dark flex-shrink-0" />
+            <div className="w-px h-4 bg-bd-base flex-shrink-0" />
           </>
         )}
 
@@ -711,75 +695,63 @@ export function ProjectScreen() {
             ['Undo', IconArrowBackUp, undoCurveEdit, curveHistoryPast.length === 0, '⌘Z'],
             ['Redo', IconArrowForwardUp, redoCurveEdit, curveHistoryFuture.length === 0, '⇧⌘Z'],
           ] as const).map(([label, Icon, onClick, disabled, shortcut]) => (
-            <button
+            <Button
               key={label}
-              type="button"
               onClick={onClick}
               disabled={disabled}
               title={`${label} (${shortcut})`}
               aria-label={label}
-              className="w-7 h-7 flex items-center justify-center rounded text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-base-dark hover:bg-surface-neutral-subtle-hover dark:hover:bg-surface-neutral-subtle-hover-dark disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              variant="quiet" size="xs" iconOnly
             >
               <Icon size={14} stroke={1.75} />
-            </button>
+            </Button>
           ))}
         </div>
-        <div className="w-px h-4 bg-bd-base dark:bg-bd-base-dark flex-shrink-0" />
+        <div className="w-px h-4 bg-bd-base flex-shrink-0" />
 
         {palettes.length > 0 && (
           <>
-            <div className="flex items-center rounded-lg border border-bd-base dark:border-bd-base-dark overflow-hidden">
-              <button
+            <div className="flex items-center rounded-lg border border-bd-base overflow-hidden">
+              <Button
                 onClick={() => previewStepCount(stepCount - 1)}
                 disabled={stepCount <= MIN_STEPS}
-                className="w-7 h-7 flex items-center justify-center text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-base-dark hover:bg-surface-neutral-subtle-hover dark:hover:bg-surface-neutral-subtle-hover-dark disabled:opacity-30 disabled:cursor-not-allowed text-sm transition-colors"
-              >−</button>
-              <div className="w-px h-4 bg-bd-base dark:bg-bd-base-dark flex-shrink-0" />
-              <span className="text-xs text-fg-muted dark:text-fg-muted-dark w-9 text-center tabular-nums select-none">
+                variant="quiet" size="xs" iconOnly className="text-sm"
+              >−</Button>
+              <div className="w-px h-4 bg-bd-base flex-shrink-0" />
+              <span className="text-xs text-fg-muted w-9 text-center tabular-nums select-none">
                 {swatchCount}
               </span>
-              <div className="w-px h-4 bg-bd-base dark:bg-bd-base-dark flex-shrink-0" />
-              <button
+              <div className="w-px h-4 bg-bd-base flex-shrink-0" />
+              <Button
                 onClick={() => previewStepCount(stepCount + 1)}
                 disabled={stepCount >= MAX_STEPS}
-                className="w-7 h-7 flex items-center justify-center text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-base-dark hover:bg-surface-neutral-subtle-hover dark:hover:bg-surface-neutral-subtle-hover-dark disabled:opacity-30 disabled:cursor-not-allowed text-sm transition-colors"
-              >+</button>
+                variant="quiet" size="xs" iconOnly className="text-sm"
+              >+</Button>
             </div>
-            <div className="w-px h-4 bg-bd-base dark:bg-bd-base-dark flex-shrink-0" />
+            <div className="w-px h-4 bg-bd-base flex-shrink-0" />
           </>
         )}
 
-        <div role="group" aria-label="System preview mode" className="flex items-center rounded-lg border border-bd-base dark:border-bd-base-dark overflow-hidden">
-          <span className="px-2 text-[10px] text-fg-placeholder dark:text-fg-placeholder-dark select-none">Mode</span>
-          {(['light', 'dark'] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              onClick={() => switchProjectPaletteMode(mode)}
-              aria-pressed={previewMode === mode}
-              className={`h-7 px-2 text-[10px] capitalize transition-colors ${
-                previewMode === mode
-                  ? 'bg-surface-neutral-subtle-active dark:bg-surface-neutral-subtle-active-dark text-fg-base dark:text-fg-base-dark'
-                  : 'text-fg-placeholder dark:text-fg-placeholder-dark hover:text-fg-subtle dark:hover:text-fg-subtle-dark'
-              }`}
-            >
-              {mode}
-            </button>
-          ))}
-        </div>
-        <div className="w-px h-4 bg-bd-base dark:bg-bd-base-dark flex-shrink-0" />
+        <SegmentedControl
+          aria-label="System preview mode"
+          prefix="Mode"
+          options={PREVIEW_MODE_OPTIONS}
+          value={previewMode}
+          onChange={switchProjectPaletteMode}
+        />
+        <div className="w-px h-4 bg-bd-base flex-shrink-0" />
 
         <ThemeToggle appearance={appearance} onChange={setAppearance} />
 
         {palettes.length > 0 && (
           <>
-            <div className="w-px h-4 bg-bd-base dark:bg-bd-base-dark flex-shrink-0" />
-            <button
+            <div className="w-px h-4 bg-bd-base flex-shrink-0" />
+            <Button
               onClick={() => setShowExport(true)}
-              className="text-sm font-medium px-3 py-1 rounded-lg bg-surface-neutral-strong-rest dark:bg-surface-neutral-strong-rest-dark text-fg-inverted dark:text-fg-inverted-dark hover:bg-surface-neutral-strong-hover dark:hover:bg-surface-neutral-strong-hover-dark transition-colors"
+              variant="primary" size="sm"
             >
               Export
-            </button>
+            </Button>
           </>
         )}
       </div>

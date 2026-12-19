@@ -13,7 +13,7 @@ export function TokensView({ selected }: { selected: ComponentType | null }) {
   if (!theme) {
     return (
       <div className="flex flex-1 items-center justify-center">
-        <p className="text-[12px] text-fg-placeholder dark:text-fg-placeholder-dark">
+        <p className="text-[12px] text-fg-placeholder">
           Generate tokens to see the preview.
         </p>
       </div>
@@ -39,12 +39,12 @@ export function TokenComponentsInspector({ selected, onSelect }: {
       <div className="flex-shrink-0 px-2 pt-2">
         <NavItem label="Overview" active={selected === null} onClick={() => onSelect(null)} />
       </div>
-      <div className="mx-3 my-1 h-px flex-shrink-0 bg-bd-base opacity-60 dark:bg-bd-base-dark" />
+      <div className="mx-3 my-1 h-px flex-shrink-0 bg-bd-base opacity-60" />
       <div className="flex flex-1 flex-col overflow-y-auto px-2 pb-3">
         {COMPONENT_GROUPS.map((group, groupIndex) => (
           <div key={group.label}>
-            {groupIndex > 0 && <div className="mx-1 my-1 h-px bg-bd-base opacity-40 dark:bg-bd-base-dark" />}
-            <div className="px-2 pb-0.5 pt-1.5 text-[9px] font-semibold uppercase tracking-widest text-fg-placeholder opacity-70 dark:text-fg-placeholder-dark">
+            {groupIndex > 0 && <div className="mx-1 my-1 h-px bg-bd-base opacity-40" />}
+            <div className="px-2 pb-0.5 pt-1.5 text-[9px] font-semibold uppercase tracking-widest text-fg-placeholder opacity-70">
               {group.label}
             </div>
             {group.items.map(({ id, label }) => (
@@ -66,8 +66,8 @@ function NavItem({ label, active, onClick }: {
       className={[
         'w-full text-left px-2 py-1.5 rounded-md text-xs transition-colors',
         active
-          ? 'bg-surface-neutral-subtle-active dark:bg-surface-neutral-subtle-active-dark text-fg-base dark:text-fg-base-dark font-medium'
-          : 'text-fg-muted dark:text-fg-muted-dark hover:bg-surface-neutral-subtle-hover dark:hover:bg-surface-neutral-subtle-hover-dark',
+          ? 'bg-surface-neutral-subtle-active text-fg-base font-medium'
+          : 'text-fg-muted hover:bg-surface-neutral-subtle-hover',
       ].join(' ')}
     >
       {label}

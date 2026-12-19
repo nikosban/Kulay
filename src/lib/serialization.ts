@@ -32,6 +32,7 @@ function migrateStep(step: unknown, index: number, count: number, baseHue: numbe
   const s = step as Record<string, unknown>
   const hex = typeof s.hex === 'string' ? s.hex : '#808080'
   const [l, c, h] = hexToOklch(hex)
+  const isBase = typeof s.isBase === 'boolean' ? s.isBase : false
   const storedCurveValues = s.curveValues && typeof s.curveValues === 'object'
     ? s.curveValues as PaletteStep['curveValues']
     : null
@@ -40,12 +41,13 @@ function migrateStep(step: unknown, index: number, count: number, baseHue: numbe
     position: typeof s.position === 'number' ? s.position : index / Math.max(1, count - 1),
     label: typeof s.label === 'number' ? s.label : 0,
     hex,
-    isBase: typeof s.isBase === 'boolean' ? s.isBase : false,
+    isBase,
     locked: typeof s.locked === 'boolean' ? s.locked : false,
     curveValues: storedCurveValues
       ? { ...storedCurveValues, hue: legacyHueEncoding ? migrateLegacyHueCurveValue(storedCurveValues.hue) : storedCurveValues.hue }
       : curveValuesFromOklch(l, c, h, baseHue),
-    oklch: (s.oklch && typeof s.oklch === 'object') ? s.oklch as { l: number; c: number; h: number } : { l, c, h },
+    // Older saves stored a base color that did not match its hex.
+    oklch: (!isBase && s.oklch && typeof s.oklch === 'object') ? s.oklch as { l: number; c: number; h: number } : { l, c, h },
     contrast: (s.contrast && typeof s.contrast === 'object')
       ? s.contrast as { onLight: number; onDark: number }
       : { onLight: 1, onDark: 1 },

@@ -1,13 +1,20 @@
 import { cx } from './cx'
 
-export type FieldSize = 'sm' | 'md'
+/** `xs` (24px) is for dense panels. */
+export type FieldSize = 'xs' | 'sm' | 'md'
+
+const sizes: Record<FieldSize, string> = {
+  xs: 'h-6 rounded px-1 text-[10px]',
+  sm: 'rounded-md px-2 py-1.5 text-xs',
+  md: 'rounded-lg px-3 py-1.5 text-sm',
+}
 
 /** Shared look for text inputs and selects. */
 export function controlClass(size: FieldSize, invalid: boolean): string {
   return cx(
     'w-full border bg-surface-control text-fg-base placeholder:text-fg-placeholder outline-none transition-colors focus:ring-2',
     'disabled:opacity-50 disabled:cursor-not-allowed',
-    size === 'sm' ? 'rounded-md px-2 py-1.5 text-xs' : 'rounded-lg px-3 py-1.5 text-sm',
+    sizes[size],
     invalid ? 'border-bd-danger focus:ring-bd-danger/30' : 'border-bd-base focus:ring-bd-base',
   )
 }

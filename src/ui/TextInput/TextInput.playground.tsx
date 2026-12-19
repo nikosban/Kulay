@@ -10,7 +10,7 @@ export default definePlayground({
     placeholder: { type: 'text', default: '#3b82f6' },
     hint: { type: 'text', default: 'Hex, oklch, hsl, or rgb.' },
     error: { type: 'text', default: '' },
-    size: { type: 'select', options: ['sm', 'md'], default: 'md' },
+    size: { type: 'select', options: ['xs', 'sm', 'md'], default: 'md' },
     disabled: { type: 'boolean', default: false },
   },
   render: (v) => (

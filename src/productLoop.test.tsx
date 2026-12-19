@@ -9,6 +9,7 @@ import { buildCssVariables, buildTokenModel, buildW3cTokens } from './lib/export
 import { buildTailwindZip } from './lib/export/tailwindConfig'
 import { projectKulayJson } from './lib/export/kulayJson'
 import { importProjectJson, ProjectImportError } from './lib/serialization'
+import { hexToOklch } from './lib/color'
 import { useProjectStore } from './store/useProjectStore'
 import type { Project } from './types/project'
 import { DEFAULT_TOKEN_GROUPS } from './types/tokens'
@@ -16,9 +17,11 @@ import { DEFAULT_TOKEN_GROUPS } from './types/tokens'
 const backgrounds = { light: '#ffffff', dark: '#000000' }
 const store = () => useProjectStore.getState()
 
+const [darkL, darkC, darkH] = hexToOklch('#101010')
+
 function makeProject(): Project {
   const blue = generatePalette('#2563eb', 10, backgrounds, [])
-  const dark = blue.modes.light.map((step) => ({ ...step, hex: '#101010' }))
+  const dark = blue.modes.light.map((step) => ({ ...step, hex: '#101010', oklch: { l: darkL, c: darkC, h: darkH } }))
   const palettes = [{ ...blue, name: 'Brand Blue', modes: { light: blue.modes.light, dark } }]
   store().createNewProject(palettes)
   const project = store().activeProject!

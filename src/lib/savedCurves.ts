@@ -61,16 +61,19 @@ function applyToMode(
   mode: 'light' | 'dark',
   curve: SavedCurve,
   backgrounds: { light: string; dark: string },
-  corrections?: CurveCorrectionPoint[],
+  corrections: CurveCorrectionPoint[] | undefined,
+  editedStepIds: ReadonlySet<string>,
 ): PaletteStep[] {
+  const isHeld = (step: PaletteStep) => step.locked && !editedStepIds.has(step.id)
   const baseHue = steps.find((step) => step.isBase)?.oklch.h ?? 0
   const requested = steps.map((step) => {
+    if (isHeld(step)) return step.curveValues[curve.type]
     const position = curveSemanticPosition(step, mode)
     return Math.max(0, Math.min(1, sampleCurve(curve, position) + sampleCurveCorrection(corrections, position)))
   })
   const intents = applyCurveIntent(steps, curve.type, requested, curve.strategy ?? 'anchored')
   return steps.map((step, index) => {
-    if ((curve.strategy ?? 'anchored') === 'anchored' && step.isBase) return step
+    if (isHeld(step) || ((curve.strategy ?? 'anchored') === 'anchored' && step.isBase)) return step
     const curveValues = intents[index]!
     const { hex, oklch } = renderCurveValues(curveValues, baseHue)
     return {
@@ -153,10 +156,15 @@ export function realizeCurvePreview(
   }
 }
 
+/**
+ * Locked steps keep their color. `editedStepIds` names locked steps the user is
+ * editing directly, which must follow the curve and its local corrections.
+ */
 export function applySavedCurve(
   palette: Palette,
   curve: SavedCurve,
   backgrounds: { light: string; dark: string },
+  editedStepIds: ReadonlySet<string> = new Set(),
 ): Palette {
   const preservesCorrections = palette.curveBindings?.[curve.type] === curve.id
   const correctionModes = preservesCorrections ? palette.curveCorrections?.[curve.type] : undefined
@@ -169,8 +177,8 @@ export function applySavedCurve(
     curveBindings: { ...palette.curveBindings, [curve.type]: curve.id },
     curveCorrections: Object.keys(curveCorrections).length > 0 ? curveCorrections : undefined,
     modes: {
-      light: applyToMode(palette.modes.light, 'light', curve, backgrounds, correctionModes?.light),
-      dark: palette.modes.dark ? applyToMode(palette.modes.dark, 'dark', curve, backgrounds, correctionModes?.dark) : null,
+      light: applyToMode(palette.modes.light, 'light', curve, backgrounds, correctionModes?.light, editedStepIds),
+      dark: palette.modes.dark ? applyToMode(palette.modes.dark, 'dark', curve, backgrounds, correctionModes?.dark, editedStepIds) : null,
     },
   }
 }

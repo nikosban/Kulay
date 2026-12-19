@@ -20,7 +20,7 @@ export function SavedTimestamp() {
   if (lastSavedAt === null) return null
 
   return (
-    <span className="text-xs text-fg-placeholder dark:text-fg-placeholder-dark select-none">
+    <span className="text-xs text-fg-placeholder select-none">
       {formatRelative(lastSavedAt)}
     </span>
   )
